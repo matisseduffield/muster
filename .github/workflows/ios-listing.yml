@@ -1,0 +1,45 @@
+# The App Store listing: looks at what App Store Connect holds, sends the words and
+# screenshots kept in store/ios, or sends them and submits for review. Run by hand.
+# Uses the same four repository secrets as the iPhone release.
+name: iOS listing
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "look: print what App Store Connect holds. send: upload words and screenshots. submit: send, attach the newest build and submit for review."
+        type: choice
+        options: [look, send, submit]
+        default: look
+      version:
+        description: "The version the listing is for (send and submit)"
+        type: string
+        default: ""
+env:
+  BUNDLE: com.matisseduffield.muster
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: Install fastlane
+        run: gem install fastlane --no-document
+      - name: Look
+        if: inputs.mode == 'look'
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: ruby store/ios/look.rb
+      - name: Send
+        if: inputs.mode != 'look'
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+          MODE: ${{ inputs.mode }}
+          VERSION: ${{ inputs.version }}
+        run: ruby store/ios/send.rb
