@@ -355,7 +355,8 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 .discs4 { align-self: stretch; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 12px; justify-items: center; }
 .person { min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 5px; text-decoration: none; }
 .person svg, .person .add { width: min(76px, 100%); height: auto; aspect-ratio: 1; display: block; }
-.person .add { display: grid; place-items: center; color: var(--muted); }
+.person .add { width: 76px; max-width: 100%; display: grid; place-items: center; color: var(--muted); }
+.person .add svg { width: 22px; height: 22px; }
 .person .add span { width: 66%; aspect-ratio: 1; border-radius: 50%; border: 2px dashed #5A5872; display: grid; place-items: center; }
 .person > b { max-width: 100%; padding: 0 4px; font-size: .875rem; font-weight: 500; line-height: 1.25rem; border-radius: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person.me > b { font-weight: 600; color: var(--accent); }
