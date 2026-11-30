@@ -14,19 +14,26 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The Thursday reminder. The page works out which weekends still want an
- * answer and hands over one notice for each ("notify"); the phone shows each
- * at its time. No server is involved. One alarm is kept, for the earliest
- * notice; when it rings, what's due is shown and the next is set.
+ * The Sunday reminder. The page works out which weeks still want an answer
+ * and hands over one notice for each ("notify"); the phone shows each at its
+ * time. No server is involved. One alarm is kept, for the earliest notice;
+ * when it rings, what's due is shown and the next is set.
  */
 object Reminders {
     private const val PREFS = "reminders"
+    // Kept from the weekend-only app so a person's settings for it carry over.
     private const val CHANNEL = "weekend"
     const val EXTRA_OPEN = "open"
     val GROUP_PATH = Regex("^/g/[A-Za-z0-9_-]{22}$")
 
-    // A notice this late is about a weekend that's over.
+    // A notice this late is about a week that's well under way.
     private const val STALE_MS = 3 * 24 * 60 * 60 * 1000L
+
+    // Notices kept before 2.0 are the Thursday ones about a weekend. When the
+    // app is updated (or the phone restarts) they are dropped unseen, so the
+    // old day never rings as well as the new one; the page sets the Sunday
+    // ones the next time the app opens, with the reminder still on.
+    private const val SHAPE = 2
 
     fun allowed(context: Context) = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
@@ -52,6 +59,11 @@ object Reminders {
 
     /** Shows what's due, drops it, and sets the alarm for the next. */
     fun ring(context: Context) {
+        if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("shape", 1) < SHAPE) {
+            save(context, JSONArray())
+            schedule(context)
+            return
+        }
         val now = System.currentTimeMillis()
         val later = JSONArray()
         val all = load(context)
@@ -69,7 +81,10 @@ object Reminders {
             .getOrDefault(JSONArray())
 
     private fun save(context: Context, items: JSONArray) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("items", items.toString()) }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString("items", items.toString())
+            putInt("shape", SHAPE)
+        }
 
     private fun schedule(context: Context) {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return

@@ -1,6 +1,6 @@
 // Muster's server: a Cloudflare Worker with a D1 database (binding DB).
 //
-//   GET  /api/g/:id       the whole group: { group, members, marks, plans }
+//   GET  /api/g/:id       the whole group: { group, members, marks, plans, eves, plans2 }
 //   POST /api/g/:id/ops   apply changes { ops: [...] }, answer with the group
 //   POST /api/g/:id/code  the group's join code: { code, until }
 //   POST /api/g/:id/delete  delete the group for everyone, at once
@@ -32,7 +32,13 @@
 //   { t: 'mark', m, w, i, v }                 member m, week w (its Friday), slot i 0-4, v one of f m b -
 //   { t: 'plan', id, w, i, text, by, s? }     call a plan; { t: 'plan', id, deleted: true } scraps it.
 //                                             s: its slots as bits when it runs over more than one
-//   { t: 'rsvp', p, m, v, s? }                v: in | maybe | out | '' (no answer). s: the slots they can make, as bits
+//   { t: 'rsvp', p, m, v, s?, late? }         v: in | maybe | out | '' (no answer). s: the slots they can make, as bits.
+//                                             late: the time they'll get there, minutes after midnight
+// For the week-of-evenings app (worker/CONTRACT.md has the detail):
+//   { t: 'eve', m, w, d, v }                  member m, week w (its Monday), evening d 0-6, v one of f n -
+//   { t: 'plan', id, by, text, day, mins, place?, note? }   a plan on a date, starting mins after midnight
+// The two kinds are kept in step: a weekend night answered one way shows the
+// other way too, and a plan made either way carries both its slot and its date.
 // Schema in schema.sql.
 
 // A live group always has a name, so a blank one marks a deleted group.
@@ -97,18 +103,18 @@ export default {
       if (api) {
         const id = api[1];
         if (!ID.test(id)) return fail(404, 'No such group');
-        if (request.method === 'GET' && !api[2]) return getGroup(env, id, request);
-        if (request.method === 'POST' && api[2] === '/ops') return applyOps(env, id, request);
-        if (request.method === 'POST' && api[2] === '/code') return groupCode(env, id);
-        if (request.method === 'POST' && api[2] === '/delete') return deleteGroup(env, id);
+        if (request.method === 'GET' && !api[2]) return await getGroup(env, id, request);
+        if (request.method === 'POST' && api[2] === '/ops') return await applyOps(env, id, request);
+        if (request.method === 'POST' && api[2] === '/code') return await groupCode(env, id);
+        if (request.method === 'POST' && api[2] === '/delete') return await deleteGroup(env, id);
         return fail(405, 'Not allowed');
       }
       const code = url.pathname.match(/^\/api\/code\/([^/]+)$/);
-      if (code) return request.method === 'GET' ? findCode(env, code[1], request) : fail(405, 'Not allowed');
+      if (code) return request.method === 'GET' ? await findCode(env, code[1], request) : fail(405, 'Not allowed');
       if (url.pathname === '/.well-known/apple-app-site-association') return json(APPLE_LINKS, 200, { 'Cache-Control': 'public, max-age=3600' });
       if (url.pathname === '/.well-known/assetlinks.json') return json(ANDROID_LINKS, 200, { 'Cache-Control': 'public, max-age=3600' });
       if (url.pathname === '/app') return new Response(null, { status: 302, headers: { Location: APK, 'Cache-Control': 'no-store', ...PRIVATE } });
-      if (request.method === 'GET') return serveWeb(url.pathname, url.search);
+      if (request.method === 'GET') return await serveWeb(url.pathname, url.search);
       return fail(405, 'Not allowed');
     } catch (e) {
       return fail(500, 'Something went wrong');
@@ -118,11 +124,17 @@ export default {
     const old = dateKey(Date.now() - KEEP_DAYS * DAY);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM marks WHERE week < ?').bind(old),
+      // A week of evenings goes with its weekend: when its Friday is past keeping.
+      env.DB.prepare('DELETE FROM eves WHERE week < ?').bind(addDays(old, -4)),
+      env.DB.prepare('DELETE FROM rsvp_late WHERE plan_id IN (SELECT id FROM plans WHERE week < ?)').bind(old),
       env.DB.prepare('DELETE FROM rsvps WHERE plan_id IN (SELECT id FROM plans WHERE week < ?)').bind(old),
+      env.DB.prepare('DELETE FROM plan_more WHERE plan_id IN (SELECT id FROM plans WHERE week < ?)').bind(old),
       env.DB.prepare('DELETE FROM plans WHERE week < ?').bind(old),
       env.DB.prepare('DELETE FROM codes WHERE expires <= ?').bind(Date.now()),
       // People removed before leaving erased them: erase them now.
       env.DB.prepare('DELETE FROM marks WHERE member_id IN (SELECT id FROM members WHERE removed = 1)'),
+      env.DB.prepare('DELETE FROM eves WHERE member_id IN (SELECT id FROM members WHERE removed = 1)'),
+      env.DB.prepare('DELETE FROM rsvp_late WHERE member_id IN (SELECT id FROM members WHERE removed = 1)'),
       env.DB.prepare('DELETE FROM rsvps WHERE member_id IN (SELECT id FROM members WHERE removed = 1)'),
       env.DB.prepare('DELETE FROM members WHERE removed = 1'),
       env.DB.prepare('DELETE FROM guesses WHERE since <= ?').bind(Date.now() - HOUR),
@@ -132,18 +144,47 @@ export default {
 
 async function readGroup(env, id, now) {
   const from = dateKey(now - SHOW_DAYS * DAY);
-  const [g, members, marks, plans, rsvps] = await env.DB.batch([
+  const [g, members, marks, plans, rsvps, eves] = await env.DB.batch([
     env.DB.prepare(`SELECT id, name, version FROM groups WHERE id = ? AND ${LIVE}`).bind(id),
     env.DB.prepare('SELECT id, name, usual FROM members WHERE group_id = ? AND removed = 0 ORDER BY created_at, id').bind(id),
     env.DB.prepare('SELECT member_id, week, slots FROM marks WHERE group_id = ? AND week >= ?').bind(id, from),
-    env.DB.prepare('SELECT id, week, slot, mask, text, by_id, created_at FROM plans WHERE group_id = ? AND deleted = 0 AND week >= ? ORDER BY created_at, id').bind(id, from),
-    env.DB.prepare('SELECT plan_id, member_id, state, part FROM rsvps WHERE group_id = ? AND plan_id IN (SELECT id FROM plans WHERE group_id = ? AND deleted = 0 AND week >= ?)').bind(id, id, from),
+    env.DB.prepare(
+      'SELECT p.id, p.week, p.slot, p.mask, p.text, p.by_id, p.created_at, x.day, x.mins, x.place, x.note FROM plans p ' +
+      'LEFT JOIN plan_more x ON x.plan_id = p.id AND x.group_id = p.group_id WHERE p.group_id = ? AND p.deleted = 0 AND p.week >= ? ORDER BY p.created_at, p.id'
+    ).bind(id, from),
+    env.DB.prepare(
+      'SELECT r.plan_id, r.member_id, r.state, r.part, COALESCE(l.late, 0) AS late FROM rsvps r ' +
+      'LEFT JOIN rsvp_late l ON l.plan_id = r.plan_id AND l.member_id = r.member_id AND l.group_id = r.group_id ' +
+      'WHERE r.group_id = ? AND r.plan_id IN (SELECT id FROM plans WHERE group_id = ? AND deleted = 0 AND week >= ?)'
+    ).bind(id, id, from),
+    env.DB.prepare('SELECT member_id, week, days FROM eves WHERE group_id = ? AND week >= ?').bind(id, addDays(from, -4)),
   ]);
   if (!g.results.length) return null;
   const here = new Set(members.results.map(m => m.id));
   const byMember = {};
   for (const r of marks.results) if (here.has(r.member_id)) (byMember[r.member_id] ||= {})[r.week] = r.slots;
-  const byPlan = {};
+  // Evenings: as answered, or else read from that weekend's answers, or else from
+  // the person's usual, night by night, as older apps show a weekend.
+  const evenings = {}, usual = {};
+  for (const m of members.results) usual[m.id] = m.usual || '';
+  for (const r of eves.results) if (here.has(r.member_id)) (evenings[r.member_id] ||= {})[r.week] = r.days;
+  for (const r of marks.results) if (here.has(r.member_id)) {
+    const monday = addDays(r.week, -4), mine = (evenings[r.member_id] ||= {});
+    if (!(monday in mine)) mine[monday] = weekendEves(r.slots, usual[r.member_id]);
+  }
+  // Weeks answered neither way, from the first one sent to a few past the furthest the app shows.
+  let friday = fridayOf(from);
+  if (friday < from) friday = addDays(friday, 7);
+  for (const m of members.results) {
+    const said = weekendEves('', usual[m.id]);
+    if (said === '-------') continue;
+    const mine = (evenings[m.id] ||= {});
+    for (let k = 0; k < USUAL_WEEKS; k++) {
+      const monday = addDays(friday, 7 * k - 4);
+      if (!(monday in mine)) mine[monday] = said;
+    }
+  }
+  const byPlan = {}, lates = {};
   const masks = {}, parts = {};
   for (const p of plans.results) if (many(p.mask)) masks[p.id] = p.mask;
   for (const r of rsvps.results) if (here.has(r.member_id)) {
@@ -151,12 +192,20 @@ async function readGroup(env, id, now) {
     // Only part of a longer event: kept when it names some, not all, of the event's slots.
     const some = r.part & (masks[r.plan_id] || 0);
     if (some && some !== masks[r.plan_id]) (parts[r.plan_id] ||= {})[r.member_id] = some;
+    if (r.state === 'in' && r.late > 0) (lates[r.plan_id] ||= {})[r.member_id] = r.late;
   }
   return {
     group: g.results[0],
     members: members.results,
     marks: byMember,
-    plans: plans.results.map(p => ({ id: p.id, w: p.week, i: p.slot, text: p.text, by: p.by_id, at: p.created_at, rsvp: byPlan[p.id] || {}, ...(masks[p.id] ? { s: masks[p.id] } : {}), ...(parts[p.id] ? { part: parts[p.id] } : {}) })),
+    // Plans on a weekday have no slot an older app could show.
+    plans: plans.results.filter(p => goodSlot(p.slot)).map(p => ({ id: p.id, w: p.week, i: p.slot, text: p.text, by: p.by_id, at: p.created_at, rsvp: byPlan[p.id] || {}, ...(masks[p.id] ? { s: masks[p.id] } : {}), ...(parts[p.id] ? { part: parts[p.id] } : {}) })),
+    eves: evenings,
+    plans2: plans.results.map(p => {
+      // Plans from before dates were kept have their date read from their slot.
+      const when = p.day ? { day: p.day, mins: p.mins } : slotWhen(p.week, goodSlot(p.slot) ? p.slot : 0);
+      return { id: p.id, day: when.day, mins: when.mins, text: p.text, place: p.place || '', note: p.note || '', by: p.by_id, at: p.created_at, rsvp: byPlan[p.id] || {}, late: lates[p.id] || {} };
+    }),
   };
 }
 
@@ -259,8 +308,11 @@ async function deleteGroup(env, id) {
   const db = env.DB, now = Date.now();
   if (!await db.prepare(`SELECT id FROM groups WHERE id = ? AND ${LIVE}`).bind(id).first()) return fail(404, 'No such group');
   await db.batch([
+    db.prepare('DELETE FROM rsvp_late WHERE group_id = ?').bind(id),
     db.prepare('DELETE FROM rsvps WHERE group_id = ?').bind(id),
+    db.prepare('DELETE FROM plan_more WHERE group_id = ?').bind(id),
     db.prepare('DELETE FROM plans WHERE group_id = ?').bind(id),
+    db.prepare('DELETE FROM eves WHERE group_id = ?').bind(id),
     db.prepare('DELETE FROM marks WHERE group_id = ?').bind(id),
     db.prepare('DELETE FROM members WHERE group_id = ?').bind(id),
     db.prepare('DELETE FROM codes WHERE group_id = ?').bind(id),
@@ -283,6 +335,36 @@ const goodMask = m => Number.isInteger(m) && m >= 1 && m <= 31;
 const many = m => goodMask(m) && (m & (m - 1)) !== 0;
 const lowest = m => Math.log2(m & -m);
 
+// Dates, all as YYYY-MM-DD in UTC so the server's own clock never shifts them.
+const addDays = (k, n) => dateKey(Date.parse(k + 'T00:00:00Z') + n * DAY);
+const realDate = k => typeof k === 'string' && DATE.test(k) && dateKey(Date.parse(k + 'T00:00:00Z')) === k;
+// Monday 0 to Sunday 6.
+const weekday = k => (new Date(k + 'T00:00:00Z').getUTCDay() + 6) % 7;
+// The Friday of a date's Monday-to-Sunday week: the week older apps file it under.
+const fridayOf = k => addDays(k, 4 - weekday(k));
+// A week's Monday, or a plan's date, is good when its Friday is one goodWeek takes.
+const goodMonday = (w, now) => realDate(w) && weekday(w) === 0 && goodWeek(addDays(w, 4), now);
+const goodDay = (k, now) => realDate(k) && goodWeek(fridayOf(k), now);
+const goodMins = n => Number.isInteger(n) && n >= 0 && n <= 1439;
+// Weekend nights against evenings: slots 0, 2 and 4 are Friday, Saturday and Sunday evenings.
+const NIGHT_EVE = { f: 'f', m: 'n', b: 'n', '-': '-' };
+const EVE_NIGHT = { f: 'f', n: 'b', '-': '-' };
+// A week's evenings from its weekend's answers (slots), each unanswered night taken from the usual.
+const weekendEves = (slots, usual) => '----' + [0, 2, 4].map(i => NIGHT_EVE[slots[i] && slots[i] !== '-' ? slots[i] : usual[i]] || '-').join('');
+// How many weeks a usual is shown for, from the oldest week sent.
+const USUAL_WEEKS = 11;
+const EVENING = 17 * 60, NIGHT_MINS = 19 * 60, DAY_MINS = 12 * 60;
+// A slot's date and a time to show for it: 7 pm for a night, midday for a day.
+const slotWhen = (w, i) => ({ day: addDays(w, [0, 1, 1, 2, 2][i]), mins: i % 2 ? DAY_MINS : NIGHT_MINS });
+// A date and time's slot: only Friday to Sunday have one; 9 marks a weekday plan older apps can't show.
+function daySlot(day, mins) {
+  const d = weekday(day);
+  if (d === 4) return 0;
+  if (d === 5) return mins < EVENING ? 1 : 2;
+  if (d === 6) return mins < EVENING ? 3 : 4;
+  return 9;
+}
+
 async function applyOps(env, id, request) {
   const raw = await request.text();
   if (raw.length > MAX_BODY) return fail(413, 'Too much at once');
@@ -304,6 +386,32 @@ async function applyOps(env, id, request) {
   const plans = new Map(pl.results.map(p => [p.id, !p.deleted]));
   const live = map => [...map.values()].filter(Boolean).length;
   const out = [];
+  // One weekend slot, as a mark op sets it.
+  const setMark = (m, w, i, v) => db.prepare(
+    'INSERT INTO marks (member_id, week, group_id, slots, updated_at) VALUES (?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(member_id, week) DO UPDATE SET slots = substr(slots, 1, ?) || ? || substr(slots, ?), updated_at = excluded.updated_at WHERE group_id = excluded.group_id'
+  ).bind(m, w, id, '-----'.slice(0, i) + v + '-----'.slice(i + 1), now, i, v, i + 2);
+  // One evening. A week not answered this way yet starts as it was shown: from its
+  // weekend's answers, each unanswered night from the usual (as weekendEves).
+  const setEve = (m, w, d, v) => [
+    db.prepare(
+      "INSERT INTO eves (member_id, week, group_id, days, updated_at) SELECT ?, ?, ?, '----' || " +
+      [1, 3, 5].map(k => `CASE COALESCE(NULLIF(substr(k.slots, ${k}, 1), '-'), substr(k.usual, ${k}, 1)) WHEN 'f' THEN 'f' WHEN 'm' THEN 'n' WHEN 'b' THEN 'n' ELSE '-' END`).join(' || ') +
+      ', ? FROM (SELECT (SELECT slots FROM marks WHERE member_id = ? AND week = ? AND group_id = ?) AS slots, ' +
+      '(SELECT usual FROM members WHERE id = ? AND group_id = ?) AS usual) k WHERE 1 ON CONFLICT(member_id, week) DO NOTHING'
+    ).bind(m, w, id, now, m, addDays(w, 4), id, m, id),
+    db.prepare('UPDATE eves SET days = substr(days, 1, ?) || ? || substr(days, ?), updated_at = ? WHERE member_id = ? AND week = ? AND group_id = ?')
+      .bind(d, v, d + 2, now, m, w, id),
+  ];
+  // A plan's date, time, place and note. Its row is only made for a plan of this group.
+  const setMore = (pid, day, mins, place, note, keep) => db.prepare(
+    'INSERT INTO plan_more (plan_id, group_id, day, mins, place, note) SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM plans WHERE id = ? AND group_id <> ?) ' +
+    (keep
+      // From an older app: the place and note stay, and so do the date and time while the plan keeps its slot.
+      ? 'ON CONFLICT(plan_id) DO UPDATE SET ' + ['day', 'mins'].map(c => `${c} = CASE WHEN EXISTS (SELECT 1 FROM plans WHERE id = excluded.plan_id AND group_id = excluded.group_id AND week = ? AND slot = ?) THEN plan_more.${c} ELSE excluded.${c} END`).join(', ')
+      : 'ON CONFLICT(plan_id) DO UPDATE SET day = excluded.day, mins = excluded.mins, place = excluded.place, note = excluded.note') +
+    ' WHERE plan_more.group_id = excluded.group_id'
+  ).bind(pid, id, day, mins, place, note, pid, id, ...(keep ? [...keep, ...keep] : []));
 
   for (const op of ops) {
     if (!op || typeof op !== 'object') continue;
@@ -324,6 +432,8 @@ async function applyOps(env, id, request) {
         if (!members.has(op.id)) continue;
         out.push(
           db.prepare('DELETE FROM marks WHERE member_id = ? AND group_id = ?').bind(op.id, id),
+          db.prepare('DELETE FROM eves WHERE member_id = ? AND group_id = ?').bind(op.id, id),
+          db.prepare('DELETE FROM rsvp_late WHERE member_id = ? AND group_id = ?').bind(op.id, id),
           db.prepare('DELETE FROM rsvps WHERE member_id = ? AND group_id = ?').bind(op.id, id),
           db.prepare('DELETE FROM members WHERE id = ? AND group_id = ?').bind(op.id, id));
         members.delete(op.id);
@@ -343,16 +453,39 @@ async function applyOps(env, id, request) {
       }
     } else if (op.t === 'mark') {
       if (!members.get(op.m) || !goodWeek(op.w, now) || !goodSlot(op.i) || typeof op.v !== 'string' || !/^[fmb-]$/.test(op.v)) continue;
-      const fresh = '-----'.slice(0, op.i) + op.v + '-----'.slice(op.i + 1);
+      out.push(setMark(op.m, op.w, op.i, op.v));
+      // A night is that evening too.
+      if (op.i % 2 === 0) out.push(...setEve(op.m, addDays(op.w, -4), 4 + op.i / 2, NIGHT_EVE[op.v]));
+    } else if (op.t === 'eve') {
+      if (!members.get(op.m) || !goodMonday(op.w, now) || !Number.isInteger(op.d) || op.d < 0 || op.d > 6 || typeof op.v !== 'string' || !/^[fn-]$/.test(op.v)) continue;
+      out.push(...setEve(op.m, op.w, op.d, op.v));
+      // Friday to Sunday evenings are that weekend's nights too.
+      if (op.d >= 4) out.push(setMark(op.m, addDays(op.w, 4), (op.d - 4) * 2, EVE_NIGHT[op.v]));
+    } else if (op.t === 'plan' && typeof op.day === 'string' && !op.deleted) {
+      // A plan on a date, from the week-of-evenings app.
+      const text = cleanText(op.text, 80);
+      if (!isId(op.id) || !text || !members.get(op.by) || !goodDay(op.day, now) || !goodMins(op.mins)) continue;
+      // A scrapped plan stays scrapped: a late edit from a phone that was offline can't bring it back.
+      if (plans.get(op.id) === false) continue;
+      if (!plans.has(op.id) && live(plans) >= MAX_PLANS) continue;
+      const week = fridayOf(op.day), slot = daySlot(op.day, op.mins);
+      out.push(setMore(op.id, op.day, op.mins, cleanText(op.place, 80), cleanText(op.note, 140)));
+      // A plan over several slots (from an older app) keeps them, and who can make which
+      // part, while its date and time stay on one of them; moved anywhere else it is one slot.
+      const stays = 'plans.week = excluded.week AND (plans.mask >> excluded.slot) & 1 = 1';
       out.push(db.prepare(
-        'INSERT INTO marks (member_id, week, group_id, slots, updated_at) VALUES (?, ?, ?, ?, ?) ' +
-        'ON CONFLICT(member_id, week) DO UPDATE SET slots = substr(slots, 1, ?) || ? || substr(slots, ?), updated_at = excluded.updated_at WHERE group_id = excluded.group_id'
-      ).bind(op.m, op.w, id, fresh, now, op.i, op.v, op.i + 2));
+        'INSERT INTO plans (id, group_id, week, slot, mask, text, by_id, deleted, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?, 0, ?, ?) ' +
+        `ON CONFLICT(id) DO UPDATE SET week = excluded.week, slot = CASE WHEN ${stays} THEN plans.slot ELSE excluded.slot END, ` +
+        `mask = CASE WHEN ${stays} THEN plans.mask ELSE 0 END, text = excluded.text, deleted = 0, updated_at = excluded.updated_at WHERE group_id = excluded.group_id`
+      ).bind(op.id, id, week, slot, text, op.by, now, now));
+      plans.set(op.id, true);
     } else if (op.t === 'plan') {
       if (!isId(op.id)) continue;
       if (op.deleted) {
         if (!plans.has(op.id)) continue;
         out.push(db.prepare('UPDATE plans SET deleted = 1, updated_at = ? WHERE id = ? AND group_id = ?').bind(now, op.id, id));
+        // Its place and note (which may be someone's address) go at once, not at the clean-up.
+        out.push(db.prepare("UPDATE plan_more SET place = '', note = '' WHERE plan_id = ? AND group_id = ?").bind(op.id, id));
         plans.set(op.id, false);
         continue;
       }
@@ -360,7 +493,11 @@ async function applyOps(env, id, request) {
       // Over several slots, the first one is its slot, so older apps still show it.
       const mask = many(op.s) ? op.s : 0, slot = mask ? lowest(mask) : op.i;
       if (!text || !members.get(op.by) || !goodWeek(op.w, now) || !goodSlot(slot)) continue;
+      if (plans.get(op.id) === false) continue;
       if (!plans.has(op.id) && live(plans) >= MAX_PLANS) continue;
+      // Its date and time, from its (first) slot, for the week-of-evenings app.
+      const when = slotWhen(op.w, slot);
+      out.push(setMore(op.id, when.day, when.mins, '', '', [op.w, slot]));
       out.push(db.prepare(
         'INSERT INTO plans (id, group_id, week, slot, mask, text, by_id, deleted, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?) ' +
         'ON CONFLICT(id) DO UPDATE SET week = excluded.week, slot = excluded.slot, mask = excluded.mask, text = excluded.text, deleted = 0, updated_at = excluded.updated_at WHERE group_id = excluded.group_id'
@@ -373,8 +510,17 @@ async function applyOps(env, id, request) {
           'INSERT INTO rsvps (plan_id, member_id, group_id, state, part, updated_at) VALUES (?, ?, ?, ?, ?, ?) ' +
           'ON CONFLICT(plan_id, member_id) DO UPDATE SET state = excluded.state, part = excluded.part, updated_at = excluded.updated_at WHERE group_id = excluded.group_id'
         ).bind(op.p, op.m, id, op.v, goodMask(op.s) ? op.s : 0, now));
+        // Running late is kept only while there is a time; an answer without one clears it.
+        const late = Number.isInteger(op.late) && op.late >= 1 && op.late <= 1439 ? op.late : 0;
+        out.push(late
+          ? db.prepare(
+            'INSERT INTO rsvp_late (plan_id, member_id, group_id, late) VALUES (?, ?, ?, ?) ' +
+            'ON CONFLICT(plan_id, member_id) DO UPDATE SET late = excluded.late WHERE rsvp_late.group_id = excluded.group_id'
+          ).bind(op.p, op.m, id, late)
+          : db.prepare('DELETE FROM rsvp_late WHERE plan_id = ? AND member_id = ? AND group_id = ?').bind(op.p, op.m, id));
       } else if (op.v === '') {
         out.push(db.prepare('DELETE FROM rsvps WHERE plan_id = ? AND member_id = ? AND group_id = ?').bind(op.p, op.m, id));
+        out.push(db.prepare('DELETE FROM rsvp_late WHERE plan_id = ? AND member_id = ? AND group_id = ?').bind(op.p, op.m, id));
       }
     }
   }

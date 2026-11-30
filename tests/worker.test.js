@@ -297,3 +297,318 @@ test('an event over several slots, and who can make which part', async () => {
   assert.equal(r.body.plans[0].s, undefined);
   assert.equal(r.body.plans[0].i, 3);
 });
+
+// ---- the week-of-evenings app (worker/CONTRACT.md) ----
+
+const M = L.addDays(W, -4), TUE = L.addDays(W, -3), SAT = L.addDays(W, 1), SUN = L.addDays(W, 2);
+const count = (env, t) => env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
+
+test('evenings are kept one by one, and bad ones are skipped', async () => {
+  const { start, post } = await setup();
+  await start();
+  const r = await post([
+    { t: 'eve', m: ME, w: M, d: 0, v: 'f' },
+    { t: 'eve', m: ME, w: M, d: 2, v: 'n' },
+    { t: 'eve', m: ME, w: TUE, d: 1, v: 'f' },
+    { t: 'eve', m: ME, w: L.addDays(M, -35), d: 1, v: 'f' },
+    { t: 'eve', m: ME, w: '2026-02-30', d: 1, v: 'f' },
+    { t: 'eve', m: ME, w: M, d: 7, v: 'f' },
+    { t: 'eve', m: ME, w: M, d: 1.5, v: 'f' },
+    { t: 'eve', m: ME, w: M, d: '1', v: 'f' },
+    { t: 'eve', m: ME, w: M, d: 1, v: 'b' },
+    { t: 'eve', m: 'z'.repeat(22), w: M, d: 1, v: 'f' },
+  ]);
+  assert.deepEqual(r.body.eves, { [ME]: { [M]: 'f-n----' } });
+  // Monday to Thursday touch nothing an older app reads.
+  assert.deepEqual(r.body.marks, {});
+  const cleared = await post([{ t: 'eve', m: ME, w: M, d: 0, v: '-' }]);
+  assert.equal(cleared.body.eves[ME][M], '--n----');
+});
+
+test('weekend evenings and weekend nights follow each other', async () => {
+  const { start, post } = await setup();
+  await start();
+  // Nights from an older app: free stays free, maybe and busy are not free. Days touch no evening.
+  let r = await post([{ t: 'mark', m: ME, w: W, i: 0, v: 'f' }, { t: 'mark', m: ME, w: W, i: 2, v: 'm' }, { t: 'mark', m: ME, w: W, i: 4, v: 'b' }, { t: 'mark', m: ME, w: W, i: 1, v: 'f' }]);
+  assert.equal(r.body.eves[ME][M], '----fnn');
+  r = await post([{ t: 'mark', m: YOU, w: W, i: 3, v: 'f' }]);
+  assert.equal(r.body.eves[YOU][M], '-------');
+  // Evenings from the new app: not free is busy to an older app.
+  r = await post([{ t: 'eve', m: ME, w: M, d: 5, v: 'f' }, { t: 'eve', m: ME, w: M, d: 6, v: 'n' }, { t: 'eve', m: ME, w: M, d: 4, v: '-' }, { t: 'eve', m: ME, w: M, d: 3, v: 'f' }]);
+  assert.equal(r.body.marks[ME][W], '-ff-b');
+  assert.equal(r.body.eves[ME][M], '---f-fn');
+  r = await post([{ t: 'eve', m: YOU, w: M, d: 4, v: 'n' }]);
+  assert.equal(r.body.marks[YOU][W], 'b--f-');
+  r = await post([{ t: 'mark', m: ME, w: W, i: 2, v: '-' }]);
+  assert.equal(r.body.eves[ME][M], '---f--n');
+});
+
+test('weekends answered before evenings existed show as evenings', async () => {
+  const { start, post, get, env } = await setup();
+  await start();
+  env.DB.raw.prepare("INSERT INTO marks VALUES (?, ?, ?, 'f-m-b', 0)").run(ME, W, G);
+  env.DB.raw.prepare("INSERT INTO marks VALUES (?, ?, ?, '-f---', 0)").run(YOU, W, G);
+  assert.deepEqual((await get()).body.eves, { [ME]: { [M]: '----fnn' }, [YOU]: { [M]: '-------' } });
+  assert.equal(count(env, 'eves'), 0);
+  // The first evening answered keeps the weekend's.
+  const r = await post([{ t: 'eve', m: ME, w: M, d: 0, v: 'f' }]);
+  assert.equal(r.body.eves[ME][M], 'f---fnn');
+  assert.equal(r.body.marks[ME][W], 'f-m-b');
+});
+
+test('a plan from an older app gets a date and a time', async () => {
+  const { start, post } = await setup();
+  await start();
+  const Q = 'q'.repeat(22), R = 'r'.repeat(22);
+  const r = await post([
+    { t: 'plan', id: P, w: W, i: 2, text: 'Pub', by: ME },
+    { t: 'plan', id: Q, w: W, i: 1, text: 'Beach', by: ME },
+    { t: 'plan', id: R, w: W, i: 0, s: 24, text: 'Sunday', by: ME },
+  ]);
+  const when = Object.fromEntries(r.body.plans2.map(p => [p.id, [p.day, p.mins]]));
+  assert.deepEqual(when, { [P]: [SAT, 1140], [Q]: [SAT, 720], [R]: [SUN, 720] });
+  assert.deepEqual({ ...r.body.plans2[0], at: 0 }, { id: P, day: SAT, mins: 1140, text: 'Pub', place: '', note: '', by: ME, at: 0, rsvp: {}, late: {} });
+});
+
+test('a plan made before dates were kept reads its date from its slot', async () => {
+  const { start, get, env } = await setup();
+  await start();
+  env.DB.raw.prepare('INSERT INTO plans VALUES (?, ?, ?, 4, ?, ?, 0, 0, 0, 0)').run(P, G, W, 'Old', ME);
+  const p = (await get()).body.plans2[0];
+  assert.deepEqual([p.day, p.mins, p.place, p.note], [SUN, 1140, '', '']);
+});
+
+test('a plan on a date: weekend ones show to older apps, weekday ones do not', async () => {
+  const { start, post, env } = await setup();
+  await start();
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f'].map(c => c.repeat(22));
+  const r = await post([
+    { t: 'plan', id: ids[0], day: W, mins: 600, text: 'Fri', by: ME },
+    { t: 'plan', id: ids[1], day: SAT, mins: 1019, text: 'Sat day', by: ME },
+    { t: 'plan', id: ids[2], day: SAT, mins: 1020, text: 'Sat night', by: ME },
+    { t: 'plan', id: ids[3], day: SUN, mins: 900, text: 'Sun day', by: ME },
+    { t: 'plan', id: ids[4], day: SUN, mins: 1200, text: 'Sun night', by: ME, place: 'The Royal', note: 'Bring cash' },
+    { t: 'plan', id: ids[5], day: TUE, mins: 1110, text: 'Trivia', by: YOU, place: 'Pub' },
+  ]);
+  assert.deepEqual(r.body.plans.map(p => [p.text, p.w, p.i]), [['Fri', W, 0], ['Sat day', W, 1], ['Sat night', W, 2], ['Sun day', W, 3], ['Sun night', W, 4]]);
+  assert.deepEqual({ ...r.body.plans[4], at: 0 }, { id: ids[4], w: W, i: 4, text: 'Sun night', by: ME, at: 0, rsvp: {} });
+  assert.equal(r.body.plans2.length, 6);
+  assert.deepEqual({ ...r.body.plans2[5], at: 0 }, { id: ids[5], day: TUE, mins: 1110, text: 'Trivia', place: 'Pub', note: '', by: YOU, at: 0, rsvp: {}, late: {} });
+  assert.deepEqual([r.body.plans2[4].place, r.body.plans2[4].note], ['The Royal', 'Bring cash']);
+  // Filed under its week's Friday, so the clean-up finds it.
+  assert.deepEqual({ ...env.DB.raw.prepare('SELECT week, slot FROM plans WHERE id = ?').get(ids[5]) }, { week: W, slot: 9 });
+});
+
+test('a plan on a date is checked and cleaned', async () => {
+  const { env, start, post } = await setup();
+  await start();
+  const ok = { t: 'plan', id: P, day: TUE, mins: 1140, text: 'Pub', by: ME };
+  for (const bad of [{ day: '2026-02-30' }, { day: '2020-01-07' }, { day: 'soon' }, { mins: 1440 }, { mins: -1 }, { mins: '600' }, { mins: 60.5 }, { text: '' }, { by: 'z'.repeat(22) }]) {
+    assert.deepEqual((await post([{ ...ok, ...bad }])).body.plans2, [], JSON.stringify(bad));
+  }
+  const r = await post([{ ...ok, place: 'x'.repeat(100), note: '  Bring\n' + 'y'.repeat(200) }]);
+  const p = r.body.plans2[0];
+  assert.equal(p.place, 'x'.repeat(80));
+  assert.equal(p.note, ('Bring ' + 'y'.repeat(200)).slice(0, 140));
+  const filtered = await post([{ ...ok, place: 'The filtertestword arms', note: 'filtertestword' }]);
+  assert.deepEqual([filtered.body.plans2[0].place, filtered.body.plans2[0].note], ['The *** arms', '***']);
+  assert.deepEqual((await post([{ t: 'plan', id: P, day: TUE, deleted: true }])).body.plans2, []);
+  // A scrapped plan's place and note are wiped at once, not left for the clean-up.
+  assert.deepEqual({ ...env.DB.raw.prepare('SELECT place, note FROM plan_more WHERE plan_id = ?').get(P) }, { place: '', note: '' });
+  // And an edit that arrives after it was scrapped (from a phone that was offline) can't bring it back, from either app.
+  assert.deepEqual((await post([{ ...ok, place: '1 Home Street' }])).body.plans2, []);
+  assert.deepEqual((await post([{ t: 'plan', id: P, w: W, i: 0, text: 'Pub', by: ME }])).body.plans2, []);
+  assert.deepEqual({ ...env.DB.raw.prepare('SELECT place, note FROM plan_more WHERE plan_id = ?').get(P) }, { place: '', note: '' });
+});
+
+test('a plan edited one way after being made the other stays in step', async () => {
+  const { start, post } = await setup();
+  await start();
+  let r = await post([{ t: 'plan', id: P, day: SAT, mins: 1110, text: 'Pub', by: ME, place: 'The Royal', note: 'Upstairs' }]);
+  // An older app changes the words: date, time, place and note stay.
+  r = await post([{ t: 'plan', id: P, w: W, i: 2, text: 'Pub quiz', by: ME }]);
+  assert.deepEqual([r.body.plans[0].i, r.body.plans2[0].day, r.body.plans2[0].mins, r.body.plans2[0].place, r.body.plans2[0].note, r.body.plans2[0].text], [2, SAT, 1110, 'The Royal', 'Upstairs', 'Pub quiz']);
+  // An older app moves it to Sunday daytime, over two slots: a new date and time from its first slot.
+  r = await post([{ t: 'plan', id: P, w: W, i: 3, s: 24, text: 'Pub quiz', by: ME }]);
+  assert.deepEqual([r.body.plans[0].i, r.body.plans[0].s, r.body.plans2[0].day, r.body.plans2[0].mins, r.body.plans2[0].place], [3, 24, SUN, 720, 'The Royal']);
+  // The new app moves it to a Tuesday: older apps no longer see it.
+  r = await post([{ t: 'plan', id: P, day: TUE, mins: 1140, text: 'Pub quiz', by: ME }]);
+  assert.deepEqual(r.body.plans, []);
+  assert.deepEqual([r.body.plans2[0].day, r.body.plans2[0].place], [TUE, '']);
+  // And back to a Friday: one slot again.
+  r = await post([{ t: 'plan', id: P, day: W, mins: 1140, text: 'Pub quiz', by: ME }]);
+  assert.deepEqual({ ...r.body.plans[0], at: 0 }, { id: P, w: W, i: 0, text: 'Pub quiz', by: ME, at: 0, rsvp: {} });
+});
+
+test('running late is kept for those going', async () => {
+  const { start, post, env } = await setup();
+  await start();
+  await post([{ t: 'plan', id: P, day: TUE, mins: 1140, text: 'Pub', by: ME }]);
+  let r = await post([{ t: 'rsvp', p: P, m: ME, v: 'in', late: 1170 }, { t: 'rsvp', p: P, m: YOU, v: 'maybe', late: 1200 }]);
+  assert.deepEqual(r.body.plans2[0].rsvp, { [ME]: 'in', [YOU]: 'maybe' });
+  assert.deepEqual(r.body.plans2[0].late, { [ME]: 1170 });
+  for (const late of [0, 1440, -5, 'x', 1170.5]) {
+    r = await post([{ t: 'rsvp', p: P, m: YOU, v: 'in', late }]);
+    assert.deepEqual(r.body.plans2[0].late, { [ME]: 1170 }, String(late));
+  }
+  r = await post([{ t: 'rsvp', p: P, m: YOU, v: 'in', late: 1200 }]);
+  assert.deepEqual(r.body.plans2[0].late, { [ME]: 1170, [YOU]: 1200 });
+  // An answer without a time is on time; no answer takes it away.
+  r = await post([{ t: 'rsvp', p: P, m: ME, v: 'in' }, { t: 'rsvp', p: P, m: YOU, v: '' }]);
+  assert.deepEqual(r.body.plans2[0].late, {});
+  assert.equal(count(env, 'rsvp_late'), 0);
+});
+
+test('leaving and deleting a group take evenings, dates and late times with them', async () => {
+  const { start, post, call, env } = await setup();
+  await start();
+  await post([
+    { t: 'eve', m: YOU, w: M, d: 1, v: 'f' }, { t: 'eve', m: ME, w: M, d: 1, v: 'f' },
+    { t: 'plan', id: P, day: TUE, mins: 1140, text: 'Pub', by: ME },
+    { t: 'rsvp', p: P, m: YOU, v: 'in', late: 1200 }, { t: 'rsvp', p: P, m: ME, v: 'in', late: 1170 },
+  ]);
+  const r = await post([{ t: 'member', id: YOU, removed: true }]);
+  assert.deepEqual(r.body.eves, { [ME]: { [M]: '-f-----' } });
+  assert.deepEqual(r.body.plans2[0].late, { [ME]: 1170 });
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM eves WHERE member_id = ?').get(YOU).n, 0);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM rsvp_late WHERE member_id = ?').get(YOU).n, 0);
+  await call('POST', `/api/g/${G}/delete`);
+  for (const t of ['eves', 'plan_more', 'rsvp_late']) assert.equal(count(env, t), 0, t);
+});
+
+test('the nightly clean-up forgets old evenings, dates and late times', async () => {
+  const { start, post, get, worker, env } = await setup();
+  await start();
+  await post([{ t: 'eve', m: ME, w: M, d: 1, v: 'f' }, { t: 'eve', m: YOU, w: M, d: 1, v: 'f' }, { t: 'plan', id: P, day: TUE, mins: 1140, text: 'Pub', by: ME }, { t: 'rsvp', p: P, m: YOU, v: 'in', late: 1200 }]);
+  const Q = 'q'.repeat(22);
+  env.DB.raw.prepare("INSERT INTO eves VALUES (?, '2019-12-30', ?, 'fffffff', 0)").run(ME, G);
+  env.DB.raw.prepare("INSERT INTO plans VALUES (?, ?, '2020-01-03', 9, 'Old', ?, 0, 0, 0, 0)").run(Q, G, ME);
+  env.DB.raw.prepare("INSERT INTO plan_more VALUES (?, ?, '2019-12-31', 1140, '', '')").run(Q, G);
+  env.DB.raw.prepare("INSERT INTO rsvps VALUES (?, ?, ?, 'in', 0, 0)").run(Q, ME, G);
+  env.DB.raw.prepare('INSERT INTO rsvp_late VALUES (?, ?, ?, 1200)').run(Q, ME, G);
+  env.DB.raw.prepare('UPDATE members SET removed = 1 WHERE id = ?').run(YOU);
+  await worker.scheduled({}, env);
+  assert.deepEqual([count(env, 'eves'), count(env, 'plans'), count(env, 'plan_more'), count(env, 'rsvp_late')], [1, 1, 1, 0]);
+  const g = (await get()).body;
+  assert.deepEqual(g.eves, { [ME]: { [M]: '-f-----' } });
+  assert.equal(g.plans2[0].mins, 1140);
+});
+
+test('evenings and dated plans change the version, and keep to their group', async () => {
+  const { start, post, get } = await setup();
+  await start();
+  const tag = (await get()).headers.get('ETag');
+  await post([{ t: 'eve', m: ME, w: M, d: 1, v: 'f' }, { t: 'plan', id: P, day: TUE, mins: 1140, text: 'Ours', by: ME, place: 'Here' }]);
+  const now = await get(G, { 'If-None-Match': tag });
+  assert.equal(now.status, 200);
+  assert.equal((await get(G, { 'If-None-Match': now.headers.get('ETag') })).status, 304);
+  await post([{ t: 'group', name: 'Other' }, { t: 'member', id: ME, name: 'Thief' }, { t: 'eve', m: ME, w: M, d: 1, v: 'n' }, { t: 'plan', id: P, day: SAT, mins: 600, text: 'Theirs', by: ME, place: 'There' }, { t: 'mark', m: ME, w: W, i: 0, v: 'b' }], G2);
+  const ours = (await get()).body;
+  assert.deepEqual(ours.eves, { [ME]: { [M]: '-f-----' } });
+  assert.deepEqual([ours.plans2[0].text, ours.plans2[0].day, ours.plans2[0].place], ['Ours', TUE, 'Here']);
+  assert.deepEqual((await get(G2)).body.plans2, []);
+});
+
+test("a fault in the database comes back as the app's own error, not the platform's", async () => {
+  const worker = await load();
+  const down = { prepare() { throw new Error('down'); }, async batch() { throw new Error('down'); } };
+  const ask = (method, url, body) => worker.fetch(new Request('https://x.test' + url, { method, body: body && JSON.stringify(body) }), { DB: down });
+  for (const [method, url, body] of [['GET', `/api/g/${G}`], ['POST', `/api/g/${G}/ops`, { ops: [{ t: 'group', name: 'Crew' }] }], ['POST', `/api/g/${G}/code`], ['POST', `/api/g/${G}/delete`], ['GET', '/api/code/BCDF']]) {
+    const res = await ask(method, url, body);
+    assert.equal(res.status, 500, url);
+    assert.deepEqual(await res.json(), { error: 'Something went wrong' }, url);
+  }
+});
+
+test('the database as it was before migrate-3.sql: a plain error and nothing written; after it, all works', async () => {
+  const { start, post, get, env } = await setup();
+  await start();
+  env.DB.raw.prepare("INSERT INTO marks VALUES (?, ?, ?, 'f-m-b', 0)").run(ME, W, G);
+  // The old schema is today's without the three tables migrate-3.sql adds.
+  env.DB.raw.exec('DROP TABLE eves; DROP TABLE plan_more; DROP TABLE rsvp_late;');
+  const version = () => env.DB.raw.prepare('SELECT version FROM groups').get().version;
+  const was = version();
+  for (const r of [await get(), await post([{ t: 'mark', m: YOU, w: W, i: 0, v: 'f' }, { t: 'plan', id: P, w: W, i: 2, text: 'Pub', by: ME }])]) {
+    assert.equal(r.status, 500);
+    assert.deepEqual(r.body, { error: 'Something went wrong' });
+  }
+  assert.equal(count(env, 'marks'), 1);
+  assert.equal(count(env, 'plans'), 0);
+  assert.equal(version(), was);
+  env.DB.raw.exec(read('migrate-3.sql'));
+  const r = await post([{ t: 'mark', m: YOU, w: W, i: 0, v: 'f' }, { t: 'plan', id: P, w: W, i: 2, text: 'Pub', by: ME }]);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.eves[ME][M], '----fnn');
+  assert.equal(r.body.eves[YOU][M], '----f--');
+  assert.deepEqual([r.body.plans2[0].day, r.body.plans2[0].mins], [SAT, 1140]);
+  assert.equal((await get()).status, 200);
+});
+
+test('a usual set in an older app shows as evenings for weeks not answered', async () => {
+  const { start, post, get } = await setup();
+  await start();
+  // Fri night free, Sat night maybe, Sun night busy; the daytimes touch no evening.
+  let r = await post([{ t: 'member', id: ME, usual: 'fbmfb' }]);
+  const now = L.weeks(new Date(), 1)[0], here = L.addDays(now, -4);
+  for (let k = 0; k <= 7; k++) assert.equal(r.body.eves[ME][L.addDays(here, 7 * k)], '----fnn', `week ${k}`);
+  assert.equal(r.body.eves[YOU], undefined);
+  // A weekend answered in an older app wins, night by night; the usual fills the nights it left.
+  r = await post([{ t: 'mark', m: ME, w: W, i: 2, v: 'f' }]);
+  assert.equal(r.body.eves[ME][M], '----ffn');
+  // An evening answered in the new app starts from what was shown, and wins from then on.
+  const later = L.addDays(M, 7);
+  r = await post([{ t: 'eve', m: ME, w: later, d: 0, v: 'f' }]);
+  assert.equal(r.body.eves[ME][later], 'f---fnn');
+  r = await post([{ t: 'eve', m: ME, w: later, d: 6, v: '-' }, { t: 'member', id: ME, usual: '-----' }]);
+  assert.equal(r.body.eves[ME][later], 'f---fn-');
+  // With the usual cleared, a week answered neither way is blank again.
+  assert.equal((await get()).body.eves[ME][L.addDays(M, 14)], undefined);
+});
+
+test('a plan over several slots keeps them when the new app edits it on the same day', async () => {
+  const { start, post } = await setup();
+  await start();
+  // Sat day and Sat night, from an older app; You can make the night only.
+  await post([{ t: 'plan', id: P, w: W, i: 1, s: 6, text: 'Beach then pub', by: ME }, { t: 'rsvp', p: P, m: YOU, v: 'in', s: 4 }]);
+  let r = await post([{ t: 'plan', id: P, day: SAT, mins: 720, text: 'Beach then pub', by: ME, place: 'Bondi', note: '' }]);
+  assert.deepEqual([r.body.plans[0].i, r.body.plans[0].s, r.body.plans[0].part, r.body.plans2[0].place], [1, 6, { [YOU]: 4 }, 'Bondi']);
+  // A later start, still on one of its slots: the same.
+  r = await post([{ t: 'plan', id: P, day: SAT, mins: 1140, text: 'Beach then pub', by: ME, place: 'Bondi', note: '' }]);
+  assert.deepEqual([r.body.plans[0].i, r.body.plans[0].s, r.body.plans[0].part, r.body.plans2[0].mins], [1, 6, { [YOU]: 4 }, 1140]);
+  // Moved to Sunday: one slot, no parts.
+  r = await post([{ t: 'plan', id: P, day: SUN, mins: 720, text: 'Beach then pub', by: ME, place: 'Bondi', note: '' }]);
+  assert.deepEqual([r.body.plans[0].i, r.body.plans[0].s, r.body.plans[0].part], [3, undefined, undefined]);
+});
+
+test("an older page's copy and queued changes go through the new page's send path", async () => {
+  const { start, post } = await setup();
+  await start();
+  // What a page from before evenings kept: no eves, no plans2, old kinds of change queued.
+  const queue = [
+    { t: 'member', id: ME, name: 'Me', usual: 'f----' },
+    { t: 'mark', m: ME, w: W, i: 4, v: 'b' },
+    { t: 'plan', id: P, w: W, i: 1, s: 6, text: 'Beach', by: ME },
+    { t: 'rsvp', p: P, m: YOU, v: 'in', s: 2 },
+    { t: 'mark', m: YOU, w: W, i: 0, v: 'f' },
+  ];
+  // As sync() does: send a slice, then put what is still queued on top of the answer.
+  const sending = queue.slice(0, 4);
+  const res = await post(sending);
+  assert.equal(res.status, 200);
+  const got = res.body;
+  queue.slice(sending.length).forEach(op => L.applyOp(got, op));
+  assert.equal(got.eves[ME][M], '----f-n');
+  assert.deepEqual([got.plans2[0].day, got.plans2[0].mins, got.plans2[0].rsvp], [SAT, 720, { [YOU]: 'in' }]);
+  assert.deepEqual(got.plans[0].part, { [YOU]: 2 });
+  // The old mark still queued is left to the server, which takes it next time.
+  assert.equal(got.eves[YOU], undefined);
+  assert.equal((await post(queue.slice(4))).body.eves[YOU][M], '----f--');
+});
+
+test('an older app sees the keys it knows, unchanged, plus two it ignores', async () => {
+  const { start, post } = await setup();
+  await start();
+  const r = await post([{ t: 'mark', m: ME, w: W, i: 0, v: 'f' }, { t: 'plan', id: P, w: W, i: 2, text: 'Pub', by: ME }]);
+  assert.deepEqual(Object.keys(r.body), ['group', 'members', 'marks', 'plans', 'eves', 'plans2']);
+  assert.deepEqual(r.body.marks, { [ME]: { [W]: 'f----' } });
+});

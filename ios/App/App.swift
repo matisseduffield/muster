@@ -1,4 +1,5 @@
 import UIKit
+import UserNotifications
 
 /// Muster on iPhone: the page, kept in the app.
 ///
@@ -6,7 +7,7 @@ import UIKit
 /// shared page without the parts only the website uses (see
 /// scripts/ios-bundle.mjs). What it can ask of the app is here and in
 /// Shell.swift: the share sheet, a tick on taps, the calendar sheet, the
-/// Thursday reminder, and a little longer to finish sending. Nothing else.
+/// Sunday reminder, and a little longer to finish sending. Nothing else.
 @MainActor
 enum App {
     static let config = ShellConfig(
@@ -23,6 +24,7 @@ enum App {
     private static var holding = UIBackgroundTaskIdentifier.invalid
 
     static func launched() {
+        retireThursday()
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             // Straight away: the time iOS allows has to be asked for before this returns.
             MainActor.assumeIsolated { hold() }
@@ -55,6 +57,17 @@ enum App {
                 return false
             }
         }
+    }
+
+    /// Reminders set before 2.0 are the Thursday ones about a weekend. The first
+    /// time 2.0 opens they are taken off unseen, so the old day never rings as
+    /// well as the new one; the page then sets the Sunday ones, with the
+    /// reminder still on and nothing asked again.
+    private static func retireThursday() {
+        let key = "remindersShape"
+        guard UserDefaults.standard.integer(forKey: key) < 2 else { return }
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        UserDefaults.standard.set(2, forKey: key)
     }
 
     /// Changes still waiting to be sent: ask iOS for a little longer when the app goes out of sight.

@@ -4,7 +4,7 @@
 // weak signal: then the kept page opens, and the network's answer still updates
 // it for next time. Anything not named below passes straight through, so /api/,
 // group data never lands here. Registered by the page.
-const CACHE = 'muster-1';
+const CACHE = 'muster-2';
 const SLOW_MS = 3000;
 const at = file => new URL(file, location).href;
 const INDEX = at('index.html');

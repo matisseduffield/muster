@@ -1,12 +1,14 @@
-// Muster's rules, apart from the page: which weekend is which, what someone's
-// answer is, who's free when, and what a change does.
+// Muster's rules, apart from the page: which week is which, who is free which
+// evening, the best night, plans and their times, and what a change does.
 /* ios:cut */
 // (Apart so they can be tested: the same file runs in the page and under `node --test`.)
 /* ios:end */
 //
-// A week is the date of its Friday ('2026-11-13'). Each weekend has five
-// slots: 0 Fri night, 1 Sat day, 2 Sat night, 3 Sun day, 4 Sun night. An
-// answer is one character: f free, m maybe, b busy, - none.
+// A week is named by its Monday ('2026-11-30') and runs to Sunday, in the
+// phone's own time. Each person has seven evenings a week, Monday first, one
+// character each: f free, n not free, - no answer. An evening belongs to its
+// day until 5 the next morning, so "today" turns over at 5 am, not midnight.
+// Times of day are whole minutes after midnight (0 to 1439).
 (function (root, factory) {
   /* ios:cut */
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -14,201 +16,193 @@
   /* ios:end */
   root.Muster = factory();
 })(/* ios:cut */typeof self !== 'undefined' ? self : /* ios:end */this, function () {
-  const SLOTS = [
-    { day: 'Fri', full: 'Friday', part: 'night', add: 0 },
-    { day: 'Sat', full: 'Saturday', part: 'day', add: 1 },
-    { day: 'Sat', full: 'Saturday', part: 'night', add: 1 },
-    { day: 'Sun', full: 'Sunday', part: 'day', add: 2 },
-    { day: 'Sun', full: 'Sunday', part: 'night', add: 2 },
-  ];
-  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const BLANK = '-----';
-  // A night runs until 5 the next morning; a day until 6 that evening.
-  const LATE = 5, DUSK = 18;
+  const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const MON = MONTHS.map(m => m.slice(0, 3));
+  const BLANK = '-------';
+  const LATE = 5;
 
   const pad = n => String(n).padStart(2, '0');
   const key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parse = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  // By the calendar, never by hours: a day with a clock change in it is still one day.
   const addDays = (k, n) => { const d = parse(k); d.setDate(d.getDate() + n); return key(d); };
+  // Monday 0 to Sunday 6.
+  const dayOf = k => (parse(k).getDay() + 6) % 7;
 
-  // The weekend on now, or the next one coming. Sunday night belongs to its
-  // weekend until 5 on Monday morning.
-  function weekKey(now) {
-    const d = new Date(now.getTime() - LATE * 3600e3);
-    d.setHours(0, 0, 0, 0);
-    const off = (d.getDay() + 2) % 7; // Fri 0, Sat 1, Sun 2, Mon 3 ... Thu 6
-    d.setDate(d.getDate() + (off <= 2 ? -off : 7 - off));
-    return key(d);
+  // The day it is for evenings: until 5 am it is still yesterday evening.
+  const today = now => { const d = new Date(now.getTime()); d.setHours(d.getHours() - LATE); return key(d); };
+  const mondayOf = k => addDays(k, -dayOf(k));
+  const weekKey = now => mondayOf(today(now));
+  const weekDays = w => Array.from({ length: 7 }, (_, i) => addDays(w, i));
+  // Whole weeks from one Monday to another (rounded, so an hour lost or gained changes nothing).
+  const weeksApart = (a, b) => Math.round((parse(b) - parse(a)) / (7 * 864e5));
+  // Which evening of the week is today: 0 to 6, -1 before the week, 7 after it.
+  function todayIn(w, now) {
+    const t = today(now), end = addDays(w, 6);
+    return t < w ? -1 : t > end ? 7 : dayOf(t);
   }
-  const weeks = (now, n) => Array.from({ length: n }, (_, k) => addDays(weekKey(now), 7 * k));
+  const isGone = (w, d, now) => d < todayIn(w, now);
 
-  function slotEnd(week, i) {
-    const night = SLOTS[i].part === 'night';
-    const d = parse(week);
-    d.setDate(d.getDate() + SLOTS[i].add + (night ? 1 : 0));
-    d.setHours(night ? LATE : DUSK, 0, 0, 0);
-    return d;
+  // "This week", "Next week", "14 to 20 Dec", "28 Dec to 3 Jan"
+  function weekLabel(w, now) {
+    const n = weeksApart(weekKey(now), w);
+    if (n === 0) return 'This week';
+    if (n === 1) return 'Next week';
+    const a = parse(w), b = parse(addDays(w, 6));
+    return a.getMonth() === b.getMonth() ? `${a.getDate()} to ${b.getDate()} ${MON[b.getMonth()]}`
+      : `${a.getDate()} ${MON[a.getMonth()]} to ${b.getDate()} ${MON[b.getMonth()]}`;
   }
-  const isPast = (week, i, now) => now.getTime() >= slotEnd(week, i).getTime();
-  const slotDate = (week, i) => parse(addDays(week, SLOTS[i].add));
 
-  // "13–15 Nov", "30 Jan – 1 Feb"
-  function rangeLabel(week) {
-    const a = parse(week), b = parse(addDays(week, 2));
-    if (a.getMonth() === b.getMonth()) return `${a.getDate()}–${b.getDate()} ${MONTHS[a.getMonth()]}`;
-    return `${a.getDate()} ${MONTHS[a.getMonth()]} – ${b.getDate()} ${MONTHS[b.getMonth()]}`;
+  // "2:00 pm"; short drops ":00", as in "5 pm".
+  function clock(mins, short) {
+    const h = Math.floor(mins / 60) % 24, m = mins % 60, h12 = (h + 11) % 12 + 1;
+    return `${h12}${short && !m ? '' : ':' + pad(m)} ${h < 12 ? 'am' : 'pm'}`;
   }
-  function relLabel(week, now) {
-    const n = Math.round((parse(week) - parse(weekKey(now))) / (7 * 864e5));
-    return n === 0 ? 'This weekend' : n === 1 ? 'Next weekend' : `In ${n} weeks`;
+  // "Sunday 6 December, 2:00 pm"
+  const dayWhen = k => { const d = parse(k); return `${DAYS[dayOf(k)]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+  const planWhen = p => `${dayWhen(p.day)}, ${clock(p.mins)}`;
+
+  // Running late: the next four whole hours after the start, up to 11 pm.
+  function lateTimes(start) {
+    const out = [];
+    for (let h = Math.floor(start / 60) + 1; out.length < 4 && h <= 23; h++) out.push(h * 60);
+    return out;
   }
-  const slotName = i => `${SLOTS[i].day} ${SLOTS[i].part}`;
-  const slotWhen = (week, i) => { const d = slotDate(week, i); return `${slotName(i)}, ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
-  // An event can run over several slots: p.s holds them as bits, p.i is the first.
-  const bits = mask => SLOTS.map((_, i) => i).filter(i => mask >> i & 1);
-  const maskOf = list => list.reduce((m, i) => m | 1 << i, 0);
-  const planSlots = p => (p.s && bits(p.s).length ? bits(p.s) : [p.i]);
-  // "Sat day and night", "Sat night and Sun day", "Sat and Sun". Within one day, short says just "night".
-  function slotsName(list, short) {
-    const days = [];
-    for (const i of list) { const d = days.find(x => x.day === SLOTS[i].day); if (d) d.parts.push(SLOTS[i].part); else days.push({ day: SLOTS[i].day, parts: [SLOTS[i].part] }); }
-    const one = days.length === 1;
-    const said = days.map(d => (short ? d.parts.join(' and ') : d.parts.length === 2 && !one ? d.day : `${d.day} ${d.parts.join(' and ')}`));
-    return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0];
+
+  const member = (state, id) => state.members.find(m => m.id === id);
+  // Someone's seven evenings for a week.
+  function eves(state, id, w) {
+    const s = ((state.eves || {})[id] || {})[w];
+    return typeof s === 'string' && s.length === 7 ? s : BLANK;
   }
-  // "Sat day and night, 14 Nov", "Sat and Sun, 14–15 Nov"
-  function planWhen(p) {
-    const list = planSlots(p), a = slotDate(p.w, list[0]), b = slotDate(p.w, list[list.length - 1]);
-    const dates = a.getTime() === b.getTime() ? `${a.getDate()} ${MONTHS[a.getMonth()]}`
-      : a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${MONTHS[a.getMonth()]}`
-      : `${a.getDate()} ${MONTHS[a.getMonth()]} – ${b.getDate()} ${MONTHS[b.getMonth()]}`;
-    return `${slotsName(list)}, ${dates}`;
+  // Who is free each evening of a week, in the group's order.
+  const freeOn = (state, w, d) => state.members.filter(m => eves(state, m.id, w)[d] === 'f');
+  const counts = (state, w) => DAYS.map((_, d) => freeOn(state, w, d).length);
+  const answered = (state, id, w) => eves(state, id, w) !== BLANK;
+
+  // "everyone's free", "5 of 7 are free", "1 of 7 is free", "nobody's free"; for one person, "you're free".
+  function freeSay(f, n) {
+    if (!f) return "nobody's free";
+    if (n === 1) return "you're free";
+    if (f === n) return "everyone's free";
+    return `${f} of ${n} ${f === 1 ? 'is' : 'are'} free`;
   }
-  // The slots of an event a person can make: all of them unless they said otherwise.
-  // A plan has no clock time, only the parts of the weekend it covers, so the
-  // calendar entry gets ordinary hours the person can change before saving:
-  // a day part runs noon to 5, a night 7 to 11.
+
+  // What a week comes to. The best night is the evening, today or later, with the most
+  // people free; a tie goes to the earliest. Otherwise why there isn't one:
+  //   alone    nobody else is in the group
+  //   over     every evening of the week has gone
+  //   none     nobody has answered for the week
+  //   nobody   answers, but nobody is free on any evening left
+  function summary(state, w, now) {
+    const n = state.members.length, c = counts(state, w);
+    const left = DAYS.map((_, d) => d).filter(d => !isGone(w, d, now));
+    if (n < 2) return { kind: 'alone', n };
+    if (!left.length) return { kind: 'over', n };
+    if (!state.members.some(m => answered(state, m.id, w))) return { kind: 'none', n };
+    const d = left.reduce((a, b) => (c[b] > c[a] ? b : a));
+    if (!c[d]) return { kind: 'nobody', n, said: state.members.filter(m => answered(state, m.id, w)).length };
+    return { kind: 'best', d, f: c[d], n, all: c[d] === n };
+  }
+
+  // How green a count is: more people free, greener. Light text on the darker greens,
+  // dark text on the brighter ones. Between .44 and .66 neither would be easy to read
+  // (under 4.5:1 on the card), so a green never stops in that band.
+  function heat(f, n) {
+    if (!f || !n) return { a: 0, dark: false };
+    let a = 0.12 + 0.88 * Math.pow(Math.min(1, f / n), 1.5);
+    const dark = a >= 0.58;
+    a = dark ? Math.max(a, 0.66) : Math.min(a, 0.44);
+    return { a: Math.round(a * 100) / 100, dark };
+  }
+
+  // A week's plans still to come (today's included), soonest first.
+  function plansIn(state, w, now) {
+    const end = addDays(w, 6), t = today(now);
+    return sortPlans((state.plans2 || []).filter(p => p.day >= w && p.day <= end && p.day >= t));
+  }
+  const sortPlans = list => [...list].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.mins - b.mins || (a.at || 0) - (b.at || 0)));
+  // Everyone's answer to a plan: in, maybe, out, each in the group's order.
+  function replies(state, p) {
+    const out = { in: [], maybe: [], out: [] };
+    for (const m of state.members) { const v = (p.rsvp || {})[m.id]; if (out[v]) out[v].push(m); }
+    return out;
+  }
+
+  // A plan's start, and an end for a calendar: three hours on, as plans have no end of their own.
   function planTimes(p) {
-    const list = planSlots(p), first = list[0], last = list[list.length - 1];
-    const start = slotDate(p.w, first), end = slotDate(p.w, last);
-    start.setHours(SLOTS[first].part === 'night' ? 19 : 12, 0, 0, 0);
-    end.setHours(SLOTS[last].part === 'night' ? 23 : 17, 0, 0, 0);
+    const start = parse(p.day);
+    start.setHours(Math.floor(p.mins / 60), p.mins % 60, 0, 0);
+    const end = new Date(start.getTime());
+    end.setHours(end.getHours() + 3);
     return { start, end };
   }
   /* ios:cut */
   // The same plan as a calendar file, in the phone's own time zone. (For the
   // website, which has no calendar sheet to open.)
   function planIcs(p, notes, now) {
-    const t = planTimes(p), two = n => String(n).padStart(2, '0');
-    const local = d => `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}T${two(d.getHours())}${two(d.getMinutes())}00`;
+    const t = planTimes(p);
+    const local = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
     const text = s => String(s).replace(/[\\;,]/g, c => '\\' + c).replace(/\s+/g, ' ').trim();
     const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Muster//EN', 'BEGIN:VEVENT', `UID:${p.id}@muster.teloone.au`, `DTSTAMP:${stamp}`,
-      `DTSTART:${local(t.start)}`, `DTEND:${local(t.end)}`, `SUMMARY:${text(p.text)}`, `DESCRIPTION:${text(notes)}`, 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+      `DTSTART:${local(t.start)}`, `DTEND:${local(t.end)}`, `SUMMARY:${text(p.text)}`,
+      ...(p.place ? [`LOCATION:${text(p.place)}`] : []), `DESCRIPTION:${text(notes)}`, 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+  }
+
+  // The weekends the server still keeps for older apps, each named by its Friday: the one
+  // on now (Sunday night lasting until 5 on Monday morning) and the n - 1 after it. No page
+  // calls this now; the server's tests use it to name the weekends they write.
+  function weeks(now, n) {
+    const d = new Date(now.getTime());
+    d.setHours(d.getHours() - LATE);
+    d.setHours(0, 0, 0, 0);
+    const off = (d.getDay() + 2) % 7; // Fri 0, Sat 1, Sun 2, Mon 3 ... Thu 6
+    d.setDate(d.getDate() + (off <= 2 ? -off : 7 - off));
+    return Array.from({ length: n }, (_, k) => addDays(key(d), 7 * k));
   }
   /* ios:end */
-
-  function planPart(p, m) {
-    const all = planSlots(p), mine = bits((p.part && p.part[m]) || 0).filter(i => all.includes(i));
-    return mine.length ? mine : all;
-  }
-
-  const member = (state, id) => state.members.find(m => m.id === id);
-
-  // What someone has said for a slot: their answer for that weekend, or
-  // failing that their usual. { v, usual } with v '-' when there's neither.
-  function answer(state, id, week, i) {
-    const mark = ((state.marks[id] || {})[week] || BLANK)[i];
-    if (mark && mark !== '-') return { v: mark, usual: false };
-    const m = member(state, id);
-    const u = m && m.usual ? m.usual[i] : '-';
-    return u && u !== '-' ? { v: u, usual: true } : { v: '-', usual: false };
-  }
-
-  /* ios:cut */
-  // (Tested here, but no page calls it now: answers are set with the slider.)
-  // The tap after this one. With a usual set there's no going back to nothing.
-  function next(v, hasUsual) {
-    const ring = hasUsual ? 'fmb' : 'fmb-';
-    return ring[(ring.indexOf(v) + 1) % ring.length];
-  }
-  /* ios:end */
-
-  // Everyone in a slot, sorted into f, m, b and - (in the group's order).
-  function roll(state, week, i) {
-    const out = { f: [], m: [], b: [], '-': [] };
-    for (const m of state.members) out[answer(state, m.id, week, i).v].push(m);
-    return out;
-  }
-
-  /* ios:cut */
-  // (Tested here, but no page calls it now.)
-  // People with nothing said for any of the weekend's slots still to come.
-  function waiting(state, week, now) {
-    const left = SLOTS.map((_, i) => i).filter(i => !isPast(week, i, now));
-    if (!left.length) return [];
-    return state.members.filter(m => left.every(i => answer(state, m.id, week, i).v === '-'));
-  }
-  /* ios:end */
-
-  // The slots most of the group can make, best first: by share of the group
-  // free (a maybe counts half), then by who's free, then the soonest.
-  function best(state, weekList, now) {
-    const n = state.members.length;
-    if (n < 2) return [];
-    const out = [];
-    weekList.forEach((week, wi) => SLOTS.forEach((_, i) => {
-      if (isPast(week, i, now)) return;
-      const r = roll(state, week, i);
-      if (r.f.length < 2) return;
-      out.push({ week, i, f: r.f.length, m: r.m.length, b: r.b.length, n, all: r.f.length === n, score: r.f.length + r.m.length / 2, order: wi * 5 + i });
-    }));
-    return out.sort((a, b) => b.score - a.score || b.f - a.f || a.order - b.order);
-  }
 
   // A change, applied to the page's copy of the group the way the server applies it.
+  // Older kinds of change still waiting to be sent are left to the server.
   function applyOp(state, op) {
+    state.eves = state.eves || {};
+    state.plans2 = state.plans2 || [];
     if (op.t === 'group') state.group.name = op.name;
     else if (op.t === 'member') {
       const m = member(state, op.id);
       if (op.removed) {
         state.members = state.members.filter(x => x.id !== op.id);
+        delete state.eves[op.id];
+        for (const p of state.plans2) { if (p.rsvp) delete p.rsvp[op.id]; if (p.late) delete p.late[op.id]; }
       } else if (m) {
         if (op.name !== undefined) m.name = op.name;
-        if (op.usual !== undefined) m.usual = op.usual;
       } else if (op.name) {
-        state.members.push({ id: op.id, name: op.name, usual: op.usual || BLANK });
+        state.members.push({ id: op.id, name: op.name });
       }
-    } else if (op.t === 'mark') {
-      const mine = state.marks[op.m] || (state.marks[op.m] = {});
-      const s = mine[op.w] || BLANK;
-      mine[op.w] = s.slice(0, op.i) + op.v + s.slice(op.i + 1);
-    } else if (op.t === 'plan') {
-      const at = state.plans.findIndex(p => p.id === op.id);
-      if (op.deleted) { if (at >= 0) state.plans.splice(at, 1); }
-      else if (at >= 0) Object.assign(state.plans[at], { w: op.w, i: op.i, text: op.text });
-      else state.plans.push({ id: op.id, w: op.w, i: op.i, text: op.text, by: op.by, at: Date.now(), rsvp: {} });
-      const p = !op.deleted && state.plans.find(x => x.id === op.id);
-      if (p) { if (op.s && bits(op.s).length > 1) p.s = op.s; else delete p.s; }
+    } else if (op.t === 'eve') {
+      if (!member(state, op.m)) return state;
+      const mine = state.eves[op.m] || (state.eves[op.m] = {});
+      const s = eves(state, op.m, op.w);
+      mine[op.w] = s.slice(0, op.d) + op.v + s.slice(op.d + 1);
+    } else if (op.t === 'plan' && op.deleted) {
+      state.plans2 = state.plans2.filter(p => p.id !== op.id);
+    } else if (op.t === 'plan' && typeof op.day === 'string') {
+      const p = state.plans2.find(x => x.id === op.id), more = { day: op.day, mins: op.mins, text: op.text, place: op.place || '', note: op.note || '' };
+      if (p) Object.assign(p, more);
+      else state.plans2.push({ id: op.id, ...more, by: op.by, at: Date.now(), rsvp: {}, late: {} });
     } else if (op.t === 'rsvp') {
-      const p = state.plans.find(x => x.id === op.p);
+      const p = state.plans2.find(x => x.id === op.p);
       if (p) {
+        p.rsvp = p.rsvp || {}; p.late = p.late || {};
         if (op.v) p.rsvp[op.m] = op.v; else delete p.rsvp[op.m];
-        if (op.v && op.s) (p.part || (p.part = {}))[op.m] = op.s; else if (p.part) delete p.part[op.m];
+        if (op.v === 'in' && Number.isInteger(op.late) && op.late > 0) p.late[op.m] = op.late; else delete p.late[op.m];
       }
     }
     return state;
   }
 
-  /* ios:cut */
-  // (Tested here, but no page calls it now.)
-  // "Sam", "Sam and Jo", "Sam, Jo and Alex", "Sam, Jo and 3 more"
-  function names(list, max = 3) {
-    const n = list.map(m => m.name);
-    if (n.length > max) return `${n.slice(0, max - 1).join(', ')} and ${n.length - max + 1} more`;
-    return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
-  }
-  /* ios:end */
-
-  return { SLOTS, MONTHS, BLANK, key, parse, addDays, weekKey, weeks, slotEnd, isPast, slotDate, rangeLabel, relLabel, slotName, slotWhen, bits, maskOf, planSlots, planTimes, /* ios:cut */planIcs, /* ios:end */slotsName, planWhen, planPart, member, answer, /* ios:cut */next, /* ios:end */roll, /* ios:cut */waiting, /* ios:end */best, applyOp/* ios:cut */, names/* ios:end */ };
+  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, sortPlans, replies, planTimes, /* ios:cut */planIcs, weeks, /* ios:end */applyOp };
 });

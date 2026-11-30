@@ -1,24 +1,22 @@
-<!-- Notification icon: the launcher's mark in white, cropped to the shapes. -->
+<!-- Notification icon: the one-colour mark in white on nothing, cropped to the shapes. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="68"
-    android:viewportHeight="68">
-    <group
-        android:translateX="-13.5"
-        android:translateY="-14">
-        <path
-            android:pathData="M16,48a10,10 0 1,0 20,0a10,10 0 1,0 -20,0z"
-            android:fillColor="#FFFFFFFF" />
-        <path
-            android:pathData="M39.5,48a8.5,8.5 0 1,0 17,0a8.5,8.5 0 1,0 -17,0z"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="3" />
-        <path
-            android:pathData="M48,38a10,10 0 0,0 0,20z"
-            android:fillColor="#FFFFFFFF" />
-        <path
-            android:pathData="M63.5,45.5h13a2.5,2.5 0 0,1 0,5h-13a2.5,2.5 0 0,1 0,-5z"
-            android:fillColor="#FFFFFFFF" />
-    </group>
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M6.58,8.93a5.42,5.42 0 1,0 10.84,0a5.42,5.42 0 1,0 -10.84,0Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.07" />
+    <path
+        android:pathData="M10.13,15.07a5.42,5.42 0 1,0 10.84,0a5.42,5.42 0 1,0 -10.84,0Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.07" />
+    <path
+        android:pathData="M3.04,15.07a5.42,5.42 0 1,0 10.84,0a5.42,5.42 0 1,0 -10.84,0Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.07" />
+    <path
+        android:pathData="M10.22,14.05A5.42,5.42 0 0,1 12,10.97A5.42,5.42 0 0,1 13.78,14.05A5.42,5.42 0 0,1 10.22,14.05Z"
+        android:fillColor="#FFFFFFFF" />
 </vector>

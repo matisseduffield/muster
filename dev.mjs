@@ -32,22 +32,32 @@ const env = {
   },
 };
 
-// The made-up group. Ids are fixed so a screenshot script can be someone in it.
+// The made-up group, as in the design: Uni Mates, seven people, Sam is you. Ids are fixed
+// so a screenshot script can be Sam. Its evenings are always this week's, whatever day it
+// is: Monday to Sunday free counts of 1, 5, 2, 7, 3, 6 and 3, with Sam free on Tuesday,
+// Thursday and Saturday. Evenings already gone this week keep their answers and show
+// faded, as any past evening does; the best night is worked out from today on, so early
+// in the week it is Thursday, and later it moves to the best evening still to come.
 export const DEMO = 'demo-group-0000000000a';
-export const PEOPLE = ['Matisse', 'Tom', 'Jess', 'Arlo', 'Priya', 'Dan'].map((name, k) => ({ id: `demo-member-000000000${k}`, name }));
+const NAMES = ['Sam', 'Hannah', 'Tom', 'Jack', 'Luca', 'Mei', 'Priya'];
+export const PEOPLE = NAMES.map((name, k) => ({ id: `demo-member-000000000${k}`, name }));
+const id = name => PEOPLE[NAMES.indexOf(name)].id;
+//                      M T W T F S S
+const EVES = { Sam:    '-f-f-f-',
+               Hannah: '-f-fff-',
+               Tom:    'ff-fff-',
+               Jack:   '-f-f-ff',
+               Luca:   '--ff--f',
+               Mei:    '-f-fff-',
+               Priya:  '--ff-ff' };
 async function seed() {
-  const [w0, w1, w2, w3] = L.weeks(new Date(), 4);
-  const rows = {
-    [w0]: ['ffmbf', 'fbf-f', 'ffff-', 'mbfbb', 'f-fmf', '-----'],
-    [w1]: ['fffbm', 'mffbb', 'bbfff', 'fffb-', 'fmfbf', 'fffbb'],
-    [w2]: ['bbbbb', 'ff---', '-----', 'fmf--', '-----', 'bb-ff'],
-    [w3]: ['-f---', '-----', 'ff---', '-----', '-----', '-----'],
-  };
-  const ops = [{ t: 'group', name: 'The Usual Suspects' }, ...PEOPLE.map((p, k) => ({ t: 'member', ...p, usual: undefined }))];
-  for (const [w, list] of Object.entries(rows)) list.forEach((s, k) => [...s].forEach((v, i) => { if (v !== '-') ops.push({ t: 'mark', m: PEOPLE[k].id, w, i, v }); }));
+  const w = L.weekKey(new Date());
+  const ops = [{ t: 'group', name: 'Uni Mates' }, ...PEOPLE.map(p => ({ t: 'member', ...p }))];
+  for (const [name, days] of Object.entries(EVES)) [...days].forEach((v, d) => ops.push({ t: 'eve', m: id(name), w, d, v: v === 'f' ? 'f' : 'n' }));
   const plan = 'demo-plan-00000000000a';
-  ops.push({ t: 'plan', id: plan, w: w0, i: 2, text: "Pub at 7, then Tom's", by: PEOPLE[1].id });
-  ops.push({ t: 'rsvp', p: plan, m: PEOPLE[1].id, v: 'in' }, { t: 'rsvp', p: plan, m: PEOPLE[2].id, v: 'in' }, { t: 'rsvp', p: plan, m: PEOPLE[3].id, v: 'out' }, { t: 'rsvp', p: plan, m: PEOPLE[4].id, v: 'maybe' });
+  ops.push({ t: 'plan', id: plan, by: id('Tom'), text: "Barbecue at Tom's", day: L.addDays(w, 6), mins: 840, place: '12 Wattle Street, Norwood', note: 'Bring a plate' });
+  for (const name of ['Sam', 'Tom', 'Jack', 'Luca']) ops.push({ t: 'rsvp', p: plan, m: id(name), v: 'in' });
+  ops.push({ t: 'rsvp', p: plan, m: id('Priya'), v: 'in', late: 1020 }, { t: 'rsvp', p: plan, m: id('Mei'), v: 'maybe' }, { t: 'rsvp', p: plan, m: id('Hannah'), v: 'out' });
   await worker.fetch(new Request(`http://x/api/g/${DEMO}/ops`, { method: 'POST', body: JSON.stringify({ ops }) }), env);
 }
 

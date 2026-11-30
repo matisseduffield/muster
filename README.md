@@ -1,31 +1,38 @@
 # Muster
 
-Who's free this weekend. A friend group marks Friday night, Saturday and Sunday
-(day and night) as free, maybe or busy, and everyone sees the same board.
+Which evenings is everyone free. A friend group marks the evenings of the week
+they are free, and everyone sees the same week: how many are free each night, and
+the best night to pick.
 
 - A group has a name and a private link (https://muster.teloone.au/g/…). Anyone
-  with the link opens it in a browser, types their name and answers. No accounts.
+  with the link opens it, types their name and answers. No accounts.
 - Invite shows a join code: four capital letters, good for a week, renewed each
-  time Invite is opened. Friends enter it under Join a group, or open
+  time Invite is opened. Friends enter it under "I have a code", or open
   https://muster.teloone.au/j/CODE. Wrong guesses are cut off at ten an hour.
-- Eight weekends ahead (four shown, the rest behind a link), five slots each.
-  Each slot shows how many are free and a Free / Maybe / Busy answer; tap the
-  slot for names. No answer is kept apart from busy.
-- Events: anyone posts one on a slot and the group answers Going / Maybe / No.
-- Looks like the rest of the family (Tally's paper, ink and type).
-- The rules and the server still carry a per-person "usual weekend"; nothing in
-  the app sets it now.
-- Works offline: the board lives on the device, changes queue and sync later.
+- Seven evenings, Monday to Sunday, each free or not. The current week and up to
+  seven ahead. Home is the group: the best night, how many are free each evening,
+  your own row to tick, and the plans.
+- Plans: anyone posts one on an evening with a start time, and optionally a place
+  and a note. The group answers Going / Maybe / Can't; someone going can say what
+  time they will get there if it is later than the start. A place opens in Maps.
+- One look, dark, with one accent. The first run is a short animated welcome.
+- A weekly reminder on the phone apps: Sunday at 6 pm, to mark the week ahead.
+- Works offline: the group lives on the device, changes queue and send later.
+- Version 1 was weekends only (Friday night, Saturday and Sunday, day and night,
+  free / maybe / busy). Copies of it still work against the server; how the two
+  shapes are kept in step is in `worker/CONTRACT.md`.
 
 ## Layout
 
 - `web/index.html`: the whole app (HTML/CSS/JS, no build step).
-- `web/lib.js`: the rules (weekends, answers, counts), tested by `node --test`.
+- `web/lib.js`: the rules (weeks, evenings, counts, the best night), tested by `node --test`.
 - `web/sw.js`: opens the site with no signal. Network first, and it only touches
   the files it names: never `/api/`, and never a `/g/` address.
 - `worker/worker.js`, `worker/schema.sql`: the server, a Cloudflare Worker named
   `muster` with a D1 database `muster` (binding `DB`). It also serves the web app,
   fetching it from the public `muster-releases` repo under `web/`.
+- `worker/CONTRACT.md`: what the server takes and returns, and how old and new
+  copies of the app see each other. `worker/migrate-3.sql`: the tables 2.0 added.
 - `dev.mjs`: a local server with a demo group (`node dev.mjs 5186`).
 
 ## The iPhone app
@@ -60,7 +67,7 @@ node scripts/ios-bundle.mjs --check DIR   # check a folder, such as the one insi
 `POST /api/g/<id>/code` returns the group's join code, `GET /api/code/<code>` the
 group it leads to.
 `POST /api/g/<id>/ops` applies a list of changes and returns the group. A group's
-22-character id is its secret. A daily cron drops weekends more than 35 days old.
+22-character id is its secret. A daily cron drops weeks more than 35 days old.
 
 ## Releasing
 
@@ -68,4 +75,5 @@ group it leads to.
 2. If `lib.js` changed, raise its `?v=` in `index.html`.
 3. Copy `web/` into `muster-releases/web/` and push. The site follows within five minutes.
 4. If the Worker changed: copy `worker/worker.js` beside `APPS/deploy/muster/wrangler.toml`
-   and deploy as that file says.
+   and deploy as that file says. A change that adds tables runs its `migrate-*.sql`
+   on the live database first: the Worker fails without them.

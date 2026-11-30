@@ -3,7 +3,6 @@ package com.matisseduffield.muster
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.provider.CalendarContract
@@ -35,7 +34,7 @@ import org.json.JSONObject
  * serves it from a real https origin, at the same paths the website uses
  * (/, /g/<id>, /j/<code>), so the page routes exactly as it does in a browser.
  * A message bridge, limited to that origin, lends the page what it can't do
- * alone: the share sheet, a tick under the thumb and the Thursday reminder.
+ * alone: the share sheet, a tick under the thumb and the Sunday reminder.
  * Group links opened on the phone, and tapped reminders, open their group.
  */
 class MainActivity : ComponentActivity() {
@@ -78,11 +77,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+        // The page is always dark, so the bars always carry light icons.
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !night
-            isAppearanceLightNavigationBars = !night
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
         }
 
         // The page and a group's or a code's address are all index.html, as on

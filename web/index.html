@@ -3,24 +3,24 @@
 <head>
 <meta charset="utf-8">
 <!-- A group link is /g/<id> and a code's is /j/<code>, but the files sit at the top. The page also moves between
-     those addresses without loading again, so everything is always looked for from the top: lib.js, the fonts, the icon in About. -->
+     those addresses without loading again, so everything is always looked for from the top: lib.js and the fonts. -->
 <base href="/">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
 <!-- ios:cut -->
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#F0F1F3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#171719" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#1B1A24">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Muster">
-<meta name="description" content="Mark when you are free this weekend, and see when everyone else is.">
+<meta name="description" content="Find the time that suits everyone: mark the evenings you're free, see when your friends are, and make a plan.">
 <meta property="og:title" content="Muster">
-<meta property="og:description" content="Mark when you are free this weekend, and see when everyone else is.">
+<meta property="og:description" content="Find the time that suits everyone.">
 <meta property="og:site_name" content="Muster">
 <!-- ios:end -->
 <title>Muster</title>
@@ -41,509 +41,381 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* Plain greys and one colour: a near-black page (pale grey by day), one lighter
-   grey for every card on it, blue for the thing to press and the value that's
-   set. Green is free, amber is maybe, grey is busy. Buttons are pills lit a
-   little from above; the round ones in a header are flat discs. */
+/* One look, dark. A near-black violet ground, one grey for cards and one a step
+   lighter for what sits on them. One accent, violet, with near-black text on it.
+   Green is free or going, amber maybe, grey can't. Sizes are in rem so larger
+   text settings make the words larger. */
 :root {
-  --bg: #F0F1F3;
-  --surface: #FFFFFF;
-  --ink: #17181B;
-  --muted: #5F6168;
-  --faint: #696B72;
-  --line: #E1E2E6;
-  --line-strong: #8D8F96;
-  --accent: #2C53C4;
-  --pos: #1D7548;
-  --neg: #B0392D;
-  --mid: #8F5E0E;
-  --off: #5F6168;
-  --on-ink: #FFFFFF;
-  --key: #D6D8DE;
-  --key-hi: #E4E5EA;
-  --key-down: #C6C8CF;
-  --card-key: #D6D8DE; --card-key-hi: #E4E5EA; --card-key-down: #C6C8CF;
-  --pop: #FFFFFF;
-  --pop-line: rgba(0, 0, 0, .06);
-  --disc: #FFFFFF;
-  --disc-edge: inset 0 0 0 1px rgba(0, 0, 0, .05), 0 2px 6px rgba(0, 0, 0, .08);
-  --rim: inset 0 0 0 1px rgba(0, 0, 0, .04), inset 0 1px 0 rgba(255, 255, 255, .6);
-  --lift: 0 1px 3px rgba(0, 0, 0, .12);
-  --backdrop: rgba(12, 13, 16, .4);
+  --bg: #1B1A24;
+  --card: #282733;
+  --raised: #343342;
+  --sheet: #23222E;
+  --idle: #32313F;
+  --line: #3A3948;
+  --ink: #F2F1F7;
+  --muted: #A8A6B8;
+  --faint: #8C8A9E;
+  --accent: #9C8AFF;
+  --on-accent: #16151D;
+  --tint: rgba(156, 138, 255, .14);
+  --free: #4FD18C;
+  --maybe: #F2B84B;
+  --cant: #5B596B;
+  --danger: #FF8A7A;
+  --glide: cubic-bezier(.2, .8, .2, 1);
+  --gut: max(16px, env(safe-area-inset-left, 0px));
+  --gut-r: max(16px, env(safe-area-inset-right, 0px));
   --font: "Hanken Grotesk", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root/* ios:cut */:not([data-theme="light"])/* ios:end */ {
-    --bg: #171719;
-    --surface: #2F2F2F;
-    --ink: #EAEAEA;
-    --muted: #A0A0A3;
-    --faint: #949497;
-    --line: #434345;
-    --line-strong: #6E6E72;
-    --accent: #85A2FF;
-    --pos: #5FC890;
-    --neg: #F08476;
-    --mid: #E3B25C;
-    --off: #A0A0A3;
-    --on-ink: #171719;
-    --key: #303132;
-    --key-hi: #47484A;
-    --key-down: #555658; --card-key: #46474A; --card-key-hi: #58595C; --card-key-down: #666769;
-    --pop: #121213;
-    --pop-line: rgba(255, 255, 255, .14);
-    --disc: #252526;
-    --disc-edge: inset 0 0 0 1px rgba(255, 255, 255, .08), 0 4px 10px rgba(0, 0, 0, .35);
-    --rim: inset 0 0 0 1px rgba(255, 255, 255, .05), inset 0 1px 0 rgba(255, 255, 255, .1);
-    --lift: 0 2px 5px rgba(0, 0, 0, .35);
-    --backdrop: rgba(0, 0, 0, .6);
-    color-scheme: dark;
-  }
-}
-/* ios:cut */
-:root[data-theme="dark"] {
-  --bg: #171719;
-  --surface: #2F2F2F;
-  --ink: #EAEAEA;
-  --muted: #A0A0A3;
-  --faint: #949497;
-  --line: #434345;
-  --line-strong: #6E6E72;
-  --accent: #85A2FF;
-  --pos: #5FC890;
-  --neg: #F08476;
-  --mid: #E3B25C;
-  --off: #A0A0A3;
-  --on-ink: #171719;
-  --key: #303132;
-  --key-hi: #47484A;
-  --key-down: #555658; --card-key: #46474A; --card-key-hi: #58595C; --card-key-down: #666769;
-  --pop: #121213;
-  --pop-line: rgba(255, 255, 255, .14);
-  --disc: #252526;
-  --disc-edge: inset 0 0 0 1px rgba(255, 255, 255, .08), 0 4px 10px rgba(0, 0, 0, .35);
-  --rim: inset 0 0 0 1px rgba(255, 255, 255, .05), inset 0 1px 0 rgba(255, 255, 255, .1);
-  --lift: 0 2px 5px rgba(0, 0, 0, .35);
-  --backdrop: rgba(0, 0, 0, .6);
   color-scheme: dark;
 }
-/* ios:end */
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; background: var(--bg); }
 html, body { margin: 0; }
 body {
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
-  font: 400 15px/1.5 var(--font);
-  font-variant-numeric: tabular-nums;
+  font: 400 1rem/1.4 var(--font);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
-  padding-block: calc(8px + env(safe-area-inset-top, 0px)) calc(24px + env(safe-area-inset-bottom, 0px));
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
-button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; touch-action: manipulation; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+button:disabled { cursor: default; }
 h1, h2, h3, p { margin: 0; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-#app { max-width: 600px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
-.muted { color: var(--muted); }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
-/* Top bar: a round Back with the name beside it, then a round button at the right */
-.top { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; margin-bottom: -6px; }
-.top-when { font-size: .9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.top-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.top-right { display: flex; align-items: center; gap: 10px; flex: none; }
-.mark { min-width: 0; font-size: 1.35rem; font-weight: 500; letter-spacing: -.01em; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
-/* Home and the start screens: the app's own mark beside its name */
-.brand { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; color: inherit; text-decoration: none; }
-.brand svg { flex: none; }
-.icon-btn {
-  position: relative; flex: none; display: grid; place-items: center;
-  width: 44px; height: 44px; padding: 0;
-  background: var(--disc); border: 0; border-radius: 50%; box-shadow: var(--disc-edge); color: var(--ink);
+/* A screen: one column, no wider than a phone, its main button held at the foot. */
+.screen {
+  width: 100%; max-width: 480px; margin: 0 auto; min-height: 100dvh;
+  display: flex; flex-direction: column;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) var(--gut-r) 0 var(--gut);
 }
-@media (hover: hover) { .icon-btn:hover { background: var(--key); } }
-.icon-btn:active { background: var(--key-down); }
-/* A group's name has how many are in it on a small line beneath */
-.top-title { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
-.top-title .mark { line-height: 1.2; }
-.mark-n { font-size: .84rem; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.status { margin: -10px 6px -6px; font-size: .86rem; color: var(--muted); }
+.grow-1 { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.dock {
+  position: sticky; bottom: 0; z-index: 2; flex: none;
+  padding: 12px 0 max(30px, calc(env(safe-area-inset-bottom, 0px) + 14px));
+  background: var(--bg);
+}
+.dock::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 18px; background: linear-gradient(rgba(27, 26, 36, 0), var(--bg)); pointer-events: none; }
+.dock.flat { position: static; background: none; }
+.dock.flat::before { display: none; }
 
-/* More: a small panel that drops from under its button, a picture and a word for each thing */
-.scrim { position: fixed; inset: 0; z-index: 4; }
-.menu { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; min-width: 192px; max-width: 100%; padding: 9px 8px; background: var(--pop); border: 1px solid var(--pop-line); border-radius: 28px; box-shadow: 0 12px 32px rgba(0, 0, 0, .4); transform-origin: top right; animation: pop .14s ease-out; }
-@keyframes pop { from { opacity: 0; transform: scale(.94); } }
-.menu-row { display: flex; align-items: center; gap: 15px; width: 100%; min-height: 46px; padding: 0 20px 0 16px; background: none; border: 0; border-radius: 18px; font-size: 1.06rem; text-align: left; white-space: nowrap; }
-.menu-row:active { background: var(--key); }
-@media (hover: hover) { .menu-row:not(:disabled):hover { background: var(--key); } }
-.menu-row:disabled { opacity: .38; cursor: default; }
-.menu-row svg { flex: none; }
-.menu-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* What's chosen has a tick at the right */
-.menu-row .tick { display: none; color: var(--accent); }
-.menu-row[aria-checked="true"] .tick { display: block; }
-/* A list to choose from, in place of the phone's own: the same panel, dropped from
-   under its field (or raised above it), over whatever sheet the field is in. It is
-   placed by the script, never off the screen, and scrolls inside itself when long. */
-.menu.pick-menu { position: fixed; z-index: 30; top: 0; right: auto; left: 0; max-width: calc(100vw - 24px); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
-.pick-menu::-webkit-scrollbar { display: none; }
-
-/* Buttons: pills. The one that carries the screen on is blue; the rest are grey keys. */
+/* Buttons. The one that carries the screen on is violet; the rest are greys. */
+.cta {
+  width: 100%; height: 3.5rem; min-height: 56px; padding: 0 16px; border: 0; border-radius: 16px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: var(--on-accent); font-size: 1.125rem; font-weight: 600; text-decoration: none;
+}
+.cta:active { filter: brightness(.92); }
+.cta:disabled { background: var(--raised); color: var(--muted); filter: none; }
+.cta.plain { height: 3.25rem; min-height: 52px; background: var(--card); color: var(--ink); font-size: 1rem; }
+.under {
+  width: 100%; min-height: 44px; padding: 0 8px; border: 0; background: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1rem; font-weight: 500; color: var(--muted);
+}
+.under-sp { display: block; height: 44px; }
 .btn {
-  appearance: none; display: inline-flex; align-items: center; justify-content: center;
-  min-height: 52px; padding: 0 18px; border: 0; border-radius: 99px;
-  font-size: .95rem; font-weight: 500; text-decoration: none;
-  background: var(--accent); color: var(--on-ink);
+  min-height: 52px; padding: 0 12px; border: 0; border-radius: 16px;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  background: var(--raised); color: var(--ink); font-size: 1rem; font-weight: 600; text-decoration: none;
 }
-.btn:active { opacity: .85; }
-.btn.ghost { background: linear-gradient(var(--key-hi), var(--key)); box-shadow: var(--rim); color: var(--ink); }
-.btn.ghost:active { background: var(--key-down); opacity: 1; }
-.btn.wide { width: 100%; }
-.link { position: relative; appearance: none; padding: 6px 0; background: none; border: 0; font-size: .92rem; font-weight: 500; color: var(--accent); text-decoration: none; }
-/* Text buttons stay small on screen but take a full-size tap */
-.link::after { content: ""; position: absolute; inset: -9px -6px; }
-.link.quiet { color: var(--muted); }
-.link.danger { color: var(--neg); }
-.ev-foot { display: flex; align-items: center; gap: 16px; margin-top: -2px; }
-.ev-foot .ev-del { margin-left: auto; }
+.btn.go { background: var(--accent); color: var(--on-accent); }
+.btn:active, .round:active { filter: brightness(1.15); }
+.pair { display: flex; gap: 10px; }
+.pair > * { flex: 1; min-width: 0; }
+.round {
+  position: relative; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px;
+  display: grid; place-items: center; background: var(--card); color: var(--ink);
+}
+.textbtn {
+  min-height: 44px; padding: 0 6px; border: 0; background: none;
+  color: var(--accent); font-size: .9375rem; font-weight: 600;
+}
+/* A second tap is asked for: the words change and turn red. */
+.armed, .armed:active { color: var(--danger) !important; background: rgba(255, 138, 122, .14) !important; }
 
-/* Sections and cards */
-.section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 30px; padding: 0 6px; }
-.sec-head h2 { font-size: 1rem; font-weight: 400; line-height: 1.4; color: var(--muted); }
-.sec-head .muted { font-size: .9rem; }
-.card { background: var(--surface); border-radius: 24px; }
-/* Grey on a card or a sheet: a button, a pressed card or a raised pill there is a step
-   lighter than on the page, so it still shows against the card in the dark */
-.card, .sheet:not(.page), .wk, .gcard, .pick button, .people, .foot-links, .about-links {
-  --key: var(--card-key); --key-hi: var(--card-key-hi); --key-down: var(--card-key-down);
-}
-.empty { padding: 2px 6px 0; font-size: .92rem; color: var(--muted); }
+/* Headers of pages: a round Back (or Close) with the page's name beside it */
+.phead { display: flex; align-items: center; gap: 12px; height: 56px; flex: none; }
+.phead h2 { flex: 1; min-width: 0; font-size: 1.25rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phead.about h2 { font-size: 1.375rem; }
 
-/* A few things to pick from, in one pill-shaped track: what's picked is a raised key, the rest lie flat */
-.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px; background: var(--bg); border-radius: 99px; }
-.seg button {
-  position: relative; appearance: none; min-height: 34px; padding: 0 4px; border: 0; border-radius: 99px;
-  background: none; font-size: .92rem; font-weight: 500; color: var(--muted); white-space: nowrap;
+/* ---- First run, joining, and the screens with nothing else to show ----
+   One question a screen, centred, under the app's three discs. The discs move
+   from one screen to the next; the words slide and fade. */
+.stage {
+  min-height: 100dvh; padding: calc(12px + env(safe-area-inset-top, 0px)) max(24px, env(safe-area-inset-right, 0px)) 0 max(24px, env(safe-area-inset-left, 0px));
+  background: radial-gradient(circle at 50% 34%, rgba(132, 104, 242, .24), rgba(132, 104, 242, 0) 62%), var(--bg);
 }
-/* Small on screen, a full-size tap */
-.seg button::before { content: ""; position: absolute; inset: -8px 0; }
-.seg button[aria-pressed="true"] { background: linear-gradient(var(--key-hi), var(--key)); box-shadow: var(--rim); color: var(--ink); }
-.seg button:focus-visible { outline-offset: -3px; }
-.seg small { font-size: .8rem; font-weight: 400; margin-left: 5px; }
+.st-top { display: flex; align-items: center; justify-content: space-between; height: 48px; margin-left: -12px; flex: none; transition: opacity .35s ease; }
+.st-top button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--ink); display: grid; place-items: center; }
+.st-top .hide { opacity: 0; pointer-events: none; }
+.st-sp { width: 44px; }
+.dashes { display: flex; gap: 6px; transition: opacity .35s ease; }
+.dashes i { width: 8px; height: 4px; border-radius: 2px; background: var(--line); transition: width .4s var(--glide), background .3s ease; }
+.dashes i.done { background: #5A4FA0; }
+.dashes i.on { width: 22px; background: var(--accent); }
+.st-mid { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 8px 0; }
+.discs { display: block; flex: none; width: auto; height: min(212px, 26dvh); aspect-ratio: 260 / 250; overflow: visible; }
+.discs .dg { transform-origin: 130px 125px; transition: transform .9s var(--glide); }
+.discs .tile { transition: opacity .5s ease; }
+.discs .d { mix-blend-mode: screen; transition: transform .9s var(--glide), fill-opacity .5s ease; }
+.discs .o { transition: transform .9s var(--glide), opacity .4s ease; }
+.discs .lit { transition: opacity .5s ease; }
+.discs.still * { transition: none !important; }
+.st-body { position: relative; width: 100%; }
+.st-body.tall { min-height: 236px; }
+.st-body > .b { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+.st-body > .b.out { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; }
+.st-foot { position: relative; flex: none; display: flex; flex-direction: column; padding-bottom: max(20px, calc(env(safe-area-inset-bottom, 0px) + 8px)); }
+.xl { font-size: 3.25rem; font-weight: 600; line-height: 1; letter-spacing: -.02em; }
+.lead { margin-top: -8px; font-size: 1.125rem; line-height: 1.4; color: var(--muted); }
+.ask { font-size: 1.875rem; font-weight: 500; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
+.kicked { display: flex; flex-direction: column; gap: 8px; align-items: center; max-width: 100%; }
+.kick { max-width: 100%; font-size: .9375rem; font-weight: 600; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv {
+  max-width: 100%; font-size: 2.375rem; font-weight: 600; line-height: 1.1; letter-spacing: -.02em;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+}
+.soft { font-size: .9375rem; line-height: 1.4; color: var(--muted); max-width: 30ch; }
+.bad { font-size: .9375rem; line-height: 1.4; color: var(--danger); max-width: 30ch; }
+/* The terms line sits in the space under the buttons, so the main button keeps its place on every screen. */
+.terms { position: absolute; left: 0; right: 0; bottom: max(1px, env(safe-area-inset-bottom, 0px)); margin: 0; line-height: 1.2rem; text-align: center; font-size: .8125rem; color: var(--faint); }
+.terms a { position: relative; color: var(--muted); }
+.terms a::after { content: ""; position: absolute; inset: -14px -8px; }
+/* A field that is the answer: large type on a violet line */
+.big { position: relative; display: flex; flex-direction: column; align-items: center; width: 100%; }
+.big input {
+  width: 100%; height: 3.75rem; min-height: 60px; padding: 0; border: 0; background: none; outline: none;
+  color: var(--ink); caret-color: var(--accent); text-align: center; text-overflow: ellipsis;
+  font-size: 2.5rem; font-weight: 600; letter-spacing: -.01em;
+}
+.big input::placeholder { color: var(--faint); opacity: 1; }
+.big::after { content: ""; width: 180px; height: 3px; border-radius: 2px; background: var(--accent); transition: width .2s ease; }
+.big:focus-within::after { width: 220px; }
+.big.mid input { height: 3.125rem; min-height: 50px; letter-spacing: -.025em; }
+/* A join code: four tiles. Typing goes into one field laid over them. */
+.tiles { display: flex; gap: 10px; justify-content: center; width: 100%; }
+.tiles i {
+  flex: 0 1 68px; min-width: 0; height: 78px; border-radius: 18px; font-style: normal;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--card); box-shadow: inset 0 0 0 1px var(--line), 0 10px 24px rgba(0, 0, 0, .25);
+  font-size: 2.125rem; font-weight: 600;
+}
+.code-in { position: relative; display: block; width: 100%; }
+.code-in input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
+.code-in:focus-within .tiles i.at { box-shadow: inset 0 0 0 2px var(--accent), 0 10px 24px rgba(0, 0, 0, .25); }
 
-/* Your answer: a knob you drag, or tap, to one of three stops. Until you
-   answer there is no knob, only the empty track and its three words. */
-.slide {
-  --p: 1; position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 3px;
-  background: var(--bg); border-radius: 99px;
-  touch-action: pan-y; user-select: none; -webkit-user-select: none;
-}
-.slide[data-pos="0"] { --p: 0; --knob: var(--pos); }
-.slide[data-pos="1"] { --knob: var(--mid); }
-.slide[data-pos="2"] { --p: 2; --knob: var(--off); }
-.knob {
-  position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); border-radius: 99px;
-  background: var(--knob, transparent); transform: translateX(calc(var(--p) * 100%));
-  transition: transform .24s cubic-bezier(.3, 1.2, .4, 1), background-color .15s;
-}
-.slide:not([data-pos="-"]) .knob { box-shadow: var(--rim), var(--lift); }
-.slide.drag .knob, .slide.still .knob { transition: background-color .15s; }
-.slide.drag { cursor: grabbing; }
-.slide button {
-  position: relative; appearance: none; min-height: 44px; padding: 0 2px; border: 0; border-radius: 99px;
-  background: none; font-size: .86rem; font-weight: 500; color: var(--muted); white-space: nowrap; transition: color .15s;
-}
-.slide[data-pos="0"] button:nth-of-type(1), .slide[data-pos="1"] button:nth-of-type(2), .slide[data-pos="2"] button:nth-of-type(3) { color: var(--on-ink); }
-.slide button:focus-visible { outline-offset: -2px; }
-.slide small { font-size: .8rem; font-weight: 400; margin-left: 4px; }
+/* ---- Home: the group ---- */
+.bhead { display: flex; align-items: center; gap: 10px; height: 60px; flex: none; }
+.gsw { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; border-radius: 12px; }
+.gsw .icon { width: 40px; height: 40px; border-radius: 9px; flex: none; display: block; }
+.g-txt { display: flex; flex-direction: column; min-width: 0; }
+.g-name { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.75rem; letter-spacing: -.02em; }
+.g-name svg { flex: none; margin-top: 2px; color: var(--muted); }
+.g-sub { font-size: .8125rem; line-height: 1.0625rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-sub.off { color: var(--danger); }
+.wk { display: flex; justify-content: center; margin-top: 4px; flex: none; }
+.wk-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 26px; background: var(--card); }
+.wk-pill .arr { position: relative; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 20px; display: grid; place-items: center; background: var(--raised); color: var(--ink); }
+.wk-pill .arr::after { content: ""; position: absolute; inset: -4px; }
+.wk-pill .arr.off { background: none; color: var(--line); }
+.wk-pill .lbl { min-width: 112px; padding: 0 4px; text-align: center; font-size: 1.125rem; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+.best { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 14px 0 18px; }
+.best b { max-width: 100%; font-size: 3.375rem; font-weight: 600; line-height: 1; letter-spacing: -.03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.best b.words { font-size: 2.5rem; line-height: 1.1; letter-spacing: -.025em; }
+.best span { font-size: 1.1875rem; font-weight: 600; color: var(--free); }
+.best span.quiet { font-weight: 500; color: var(--muted); }
+.card { border-radius: 22px; background: var(--card); }
+.weekcard { padding: 18px 16px 20px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.cap { margin: 0; padding: 0; border: 0; background: none; line-height: normal; font-size: .8125rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+button.cap { position: relative; display: block; }
+button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
+/* Seven across, Monday first. Each is a full-size tap; the circle inside is drawn at 42. */
+.row7 { display: grid; grid-template-columns: repeat(7, minmax(0, 47px)); justify-content: center; width: 100%; }
+.letters span { line-height: normal; text-align: center; font-size: .8125rem; font-weight: 600; color: var(--muted); }
+.letters .now { color: var(--accent); }
+.c7 { position: relative; min-width: 0; height: 42px; padding: 0; border: 0; background: none; display: grid; place-items: center; color: var(--ink); }
+.c7::after { content: ""; position: absolute; inset: -1px 0; }
+.c7 > i { width: min(42px, 100%); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 1rem; font-weight: 600; transition: background-color .2s ease, box-shadow .2s ease; }
+.cnt[aria-pressed="true"] > i { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+.mine > i { color: var(--on-accent); box-shadow: inset 0 0 0 1.5px var(--line); }
+.mine.on > i { background: var(--free); box-shadow: none; }
+.mine > i svg { opacity: 0; transition: opacity .15s ease; }
+.mine.on > i svg { opacity: 1; }
+.mine:disabled > i { opacity: .38; }
+.who { align-self: stretch; display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.who-cap { font-size: .8125rem; font-weight: 600; color: var(--accent); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { max-width: 100%; height: 34px; padding: 0 13px; border-radius: 17px; background: var(--raised); display: flex; align-items: center; font-size: .9375rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rule { align-self: stretch; height: 1px; background: var(--line); margin: 6px 0 4px; }
+/* A plan as a ticket: a stub with the date, a torn line, then what and when. */
+.ticket { position: relative; flex: none; width: 100%; padding: 0; border: 0; border-radius: 22px; background: var(--card); display: flex; align-items: stretch; text-align: left; color: var(--ink); }
+.stub { width: 76px; padding: 14px 0; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: var(--accent); }
+.stub small { font-size: .75rem; font-weight: 600; letter-spacing: .06em; }
+.stub b { font-size: 1.875rem; font-weight: 600; line-height: 2rem; color: var(--ink); }
+.tear { width: 0; flex: none; margin: 12px 0; border-left: 2px dashed var(--bg); }
+.notch { position: absolute; left: 67px; width: 20px; height: 20px; border-radius: 10px; background: var(--bg); }
+.notch.t { top: -10px; } .notch.b { bottom: -10px; }
+.tk { flex: 1; min-width: 0; padding: 14px 16px 14px 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.tk-t { max-width: 100%; font-size: 1.1875rem; font-weight: 600; line-height: 1.5rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.tk-s { font-size: .875rem; color: var(--muted); }
+.tag { margin-top: 7px; height: 28px; padding: 0 12px; border-radius: 14px; display: flex; align-items: center; font-size: .875rem; font-weight: 600; }
+.tag.in { background: rgba(79, 209, 140, .14); color: var(--free); }
+.tag.maybe { background: rgba(242, 184, 75, .14); color: var(--maybe); }
 
-/* A weekend: one row for each night and day, a hairline between them. The words,
-   the track, the hairline and the names all keep to one edge each side (--edge),
-   the same one an event card keeps. */
-.card { --edge: 18px; }
-.slot { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(150px, 44vw, 174px); align-items: center; gap: 0 10px; padding: 10px var(--edge) 10px 0; }
-.slot + .slot::before { content: ""; position: absolute; top: 0; left: var(--edge); right: var(--edge); border-top: 1px solid var(--line); }
-.slot-info { appearance: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 44px; padding: 0 0 0 var(--edge); background: none; border: 0; text-align: left; align-content: center; }
-.slot-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: 1.06rem; font-weight: 500; }
-.slot-name svg { color: var(--muted); transition: transform .15s; }
-.slot-info[aria-expanded="true"] .slot-name svg { transform: rotate(180deg); }
-.slot-n { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-size: .86rem; color: var(--muted); }
-/* One block a person: green free, amber maybe, grey busy, pale no answer */
-.pips { flex: none; display: block; fill: var(--line); }
-.pips .f { fill: var(--pos); } .pips .m { fill: var(--mid); } .pips .b { fill: var(--line-strong); }
-.slot-n b { display: inline-block; font-weight: 500; color: var(--ink); }
-.slot-n.all { flex-wrap: nowrap; min-width: 0; color: var(--pos); font-weight: 500; white-space: nowrap; }
-.slot-n.all > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.top-slot { font-size: .8rem; font-weight: 500; color: var(--pos); }
-/* Everyone can come: a dot that keeps ringing. */
-.live { position: relative; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--pos); }
-.live::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--pos); animation: ring 2.4s ease-out infinite; }
-@keyframes ring { from { opacity: .55; transform: scale(1); } 70%, to { opacity: 0; transform: scale(3.2); } }
-/* The weekends, a tile each, in a strip that scrolls sideways out to the screen's edges:
-   the month over the dates, every tile the same size. The open one is filled; this
-   weekend, when it isn't the open one, is outlined; a dot says some of it is yours to answer. */
-.strip { --gut: max(16px, env(safe-area-inset-left, 0px)); display: flex; gap: 8px; margin: -4px calc(-1 * var(--gut)); padding: 4px var(--gut); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-.strip::-webkit-scrollbar { display: none; }
-.tile { position: relative; flex: none; appearance: none; display: grid; place-content: center; justify-items: center; gap: 3px; width: 76px; height: 70px; padding: 0; background: var(--key); border: 0; border-radius: 22px; color: var(--ink); }
-.tile:active { background: var(--key-down); }
-.tile-m { font-size: .7rem; line-height: 1.2; letter-spacing: .08em; text-transform: uppercase; color: color-mix(in srgb, currentColor 72%, transparent); }
-/* Two months on one tile sit a little closer, to keep inside it */
-.tile-m.two { letter-spacing: .03em; white-space: nowrap; }
-.tile-d { font-size: 1.1rem; font-weight: 500; line-height: 1.2; white-space: nowrap; }
-.tile.now { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-.tile[aria-selected="true"] { background: var(--ink); box-shadow: none; color: var(--bg); }
-.owed { position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-.tile[aria-selected="true"] .owed { background: var(--bg); }
-/* The open weekend: its name large, its dates at the right, then a card for each day */
-.days { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.wk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 6px 2px; }
-.wk-head h2 { font-size: 1.6rem; font-weight: 400; line-height: 1.25; letter-spacing: -.015em; }
-.wk-head span { flex: none; font-size: .95rem; font-variant-numeric: tabular-nums; color: var(--muted); }
-.day { padding: 14px 0 4px; }
-.day-name { padding: 0 var(--edge) 2px; font-size: .95rem; font-weight: 400; color: var(--muted); }
-.who-box { grid-column: 1 / -1; display: grid; justify-items: start; gap: 8px; padding: 6px 0 6px var(--edge); }
-
-/* Everyone by name, and how they answered: filled is yes, dashed is maybe,
-   struck through is no, plain grey hasn't said. */
-.roster { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; margin: 0; padding: 0; list-style: none; }
-.roster li { display: inline-flex; align-items: baseline; gap: 5px; max-width: 100%; min-height: 28px; padding: 3px 11px; border: 1px solid transparent; border-radius: 99px; font-size: .86rem; line-height: 20px; white-space: nowrap; }
-.roster .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.roster .in { background: color-mix(in srgb, var(--pos) 16%, var(--surface)); }
-.roster .maybe { border: 1px dashed color-mix(in srgb, var(--mid) 75%, var(--surface)); }
-.roster .out { padding-inline: 5px; color: var(--muted); }
-.roster .out .nm { text-decoration: line-through; text-decoration-color: var(--line-strong); }
-.roster .none { padding-inline: 5px; color: var(--muted); }
-.roster .me { font-weight: 500; }
-.roster small { font-size: .78rem; font-weight: 400; color: var(--muted); }
-.roster .more { padding: 0; }
-.roster .more button { position: relative; appearance: none; min-height: 28px; padding: 0 9px; background: none; border: 0; font-size: .86rem; font-weight: 500; color: var(--accent); }
-/* Small on screen, a full-size tap */
-.roster .more button::after { content: ""; position: absolute; inset: -8px -6px; }
-/* A narrow phone: a tighter edge and a narrower track, so a row's words stay on their line */
-@media (max-width: 350px) {
-  .card { --edge: 14px; }
-  .slot { grid-template-columns: minmax(0, 1fr) 144px; gap: 0 8px; }
-  .slot-name { gap: 0 4px; }
-  .top-slot { font-size: .74rem; }
-  .slide button { font-size: .8rem; }
-  .pips { width: 44px; }
-  .slot-n.all { gap: 5px; font-size: .8rem; }
+/* ---- Pages and sheets over home ---- */
+.page { position: fixed; inset: 0; z-index: 11; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); outline: 0; }
+.page.rise { animation: page-in .26s var(--glide); }
+@keyframes page-in { from { opacity: 0; transform: translateX(28px); } }
+.backdrop { position: fixed; inset: 0; z-index: 10; background: rgba(19, 18, 26, .74); }
+.bsheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; max-width: 480px; max-height: 92dvh; margin: 0 auto; overflow-y: auto; overscroll-behavior: contain; outline: 0;
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) max(30px, calc(env(safe-area-inset-bottom, 0px) + 16px)) max(16px, env(safe-area-inset-left, 0px));
+  display: flex; flex-direction: column; gap: 14px;
+  border-radius: 28px 28px 0 0; background: var(--sheet); box-shadow: 0 -18px 50px rgba(0, 0, 0, .5);
 }
-
-/* Events: the date in a square, what's on beside it, then your answer and who's coming */
-.events { display: grid; gap: 12px; }
-.ev { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px var(--edge); overflow: hidden; }
-.ev-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; }
-.ev-date { display: grid; justify-items: center; align-content: center; min-width: 52px; height: 52px; padding: 0 8px; border-radius: 16px; background: var(--bg); line-height: 1; }
-.ev-date b { font-size: 1.3rem; font-weight: 400; letter-spacing: -.02em; }
-.ev-date.wide b { font-size: 1rem; }
-.ev-date span { margin-top: 4px; font-size: .74rem; color: var(--muted); }
-/* Today's is in blue */
-.ev-date.now b { color: var(--accent); }
-.ev-when { font-size: .88rem; color: var(--muted); }
-.ev-title { font-size: 1.125rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
-.ev-tear { display: none; }
-/* The parts you can make: a track as wide as the answer above it */
-.ev-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.ev-part > span { font-size: .88rem; color: var(--muted); }
-
-/* Sheets: one rounded panel that rises from the foot, a round button to shut it */
-.backdrop { position: fixed; inset: 0; background: var(--backdrop); z-index: 10; }
-.sheet {
-  --field: var(--bg);
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; margin: 0 auto; max-width: 480px; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain;
-  background: var(--surface); border: 0; border-radius: 28px 28px 0 0; outline: 0;
-}
-.sheet.rise { animation: up .22s ease-out; }
-.backdrop.rise { animation: dim .2s; }
-@keyframes up { from { transform: translateY(32px); opacity: .4; } }
+.bsheet.rise { animation: sheet-in .28s var(--glide); }
+.backdrop.rise { animation: dim .22s ease; }
+@keyframes sheet-in { from { transform: translateY(40px); opacity: .3; } }
 @keyframes dim { from { opacity: 0; } }
-.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 14px 6px 22px; }
-.sheet-head h2 { min-width: 0; font-size: 1.2rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sheet-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 8px max(22px, env(safe-area-inset-right, 0px)) max(22px, env(safe-area-inset-bottom, 0px)) max(22px, env(safe-area-inset-left, 0px)); }
-.sheet form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
-.hint { padding: 0 6px; font-size: .9rem; color: var(--muted); }
+.grab { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--line); flex: none; }
+.bs-t { font-size: 1.25rem; font-weight: 600; text-align: center; }
+.grow { width: 100%; padding: 16px; border: 0; border-radius: 20px; background: var(--raised); color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; text-decoration: none; }
+.grow.cur { box-shadow: inset 0 0 0 2px var(--accent); }
+.grow b { max-width: 100%; font-size: 1.5rem; font-weight: 600; line-height: 1.75rem; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grow span { max-width: 100%; font-size: .875rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grow em { font-style: normal; font-weight: 600; color: var(--free); }
+.grow.name b { font-size: 1.25rem; }
+.groups { display: flex; flex-direction: column; gap: 10px; }
+.link { align-self: center; min-height: 44px; padding: 0 10px; border: 0; background: none; display: flex; align-items: center; font-size: .9375rem; font-weight: 600; color: var(--muted); text-decoration: none; }
 
-.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
-.field-label { padding: 0 6px; font-size: 1rem; color: var(--muted); }
-/* A field is a pill-shaped well: white on the page, the page's grey on a sheet */
-input[type=text], .pick-field {
-  width: 100%; min-height: 52px; padding: 0 20px; background: var(--field, var(--surface)); color: var(--ink);
-  border: 0; border-radius: 99px; font-size: 16px;
-}
-input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* A list to choose from looks like the fields beside it, with an arrow at the right: it
-   opens the app's own menu. The <select> behind it is kept, unseen, as what is chosen. */
-.pick-field { appearance: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
-.pick-field > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pick-field svg { flex: none; width: 14px; height: 14px; color: var(--muted); }
-.pick-field:focus-visible { outline-offset: -2px; }
-input::placeholder { color: var(--muted); opacity: 1; }
-.pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-/* Five to pick from, each a word over a word: taller pills in a rounder track */
-.seg.five { border-radius: 26px; }
-.seg.five button { min-height: 44px; border-radius: 23px; line-height: 1.2; white-space: normal; }
-.seg.five button::before { inset: 0; }
-.seg.five button:disabled { opacity: .35; cursor: default; }
+/* A plan */
+.p-top { display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; padding: 6px 0 8px; }
+.p-when { font-size: 1rem; font-weight: 600; color: var(--accent); }
+.p-title { max-width: 100%; font-size: 2.25rem; font-weight: 600; line-height: 1.1; letter-spacing: -.025em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.p-place { max-width: 100%; margin-top: 4px; font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
+.pill-link { position: relative; height: 34px; padding: 0 14px; border-radius: 17px; display: flex; align-items: center; background: var(--tint); color: var(--accent); font-size: .875rem; font-weight: 600; text-decoration: none; }
+.pill-link::after { content: ""; position: absolute; inset: -5px 0; }
+.p-note { max-width: 100%; margin-top: 2px; font-size: .9375rem; color: var(--muted); overflow-wrap: anywhere; }
+.answers { padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.ans { display: flex; gap: 8px; }
+.ans button { flex: 1; min-width: 0; min-height: 68px; padding: 6px 2px; border: 0; border-radius: 18px; background: var(--raised); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; transition: background-color .2s ease; }
+.ans b { font-size: 1.625rem; font-weight: 600; line-height: 1.75rem; }
+.ans span { font-size: .875rem; font-weight: 600; color: var(--muted); }
+.ans .in b { color: var(--free); } .ans .maybe b { color: var(--maybe); } .ans .out b { color: #C3C0D6; }
+.ans .in[aria-pressed="true"] { background: var(--free); }
+.ans .maybe[aria-pressed="true"] { background: var(--maybe); }
+.ans [aria-pressed="true"] b, .ans [aria-pressed="true"] span { color: var(--on-accent); }
+.ans .out[aria-pressed="true"] { background: var(--cant); }
+.ans .out[aria-pressed="true"] b, .ans .out[aria-pressed="true"] span { color: var(--ink); }
+.cols { display: flex; gap: 8px; padding-top: 12px; }
+.cols > ul { flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.nm { display: flex; align-items: baseline; justify-content: center; gap: 5px; min-width: 0; font-size: 1.125rem; line-height: 2.25rem; }
+.nm span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm small { flex: none; font-size: .8125rem; font-weight: 600; color: var(--accent); }
+.nm.me { font-weight: 600; color: var(--accent); }
+.late { min-height: 44px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.late h3 { font-size: 1rem; font-weight: 600; }
+.late p { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 4px; font-size: 1rem; font-weight: 600; }
+.times { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.times button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--raised); color: var(--ink); font-size: .9375rem; font-weight: 600; }
 
-/* A grouped list: one rounded card, a row for each thing, a hairline between rows */
-.people { padding: 0 20px; background: var(--surface); border-radius: 24px; }
-.person { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 12px 0; font-size: 1.06rem; line-height: 1.3; }
-.person + .person { border-top: 1px solid var(--line); }
-.person span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.person em { font-style: normal; color: var(--muted); font-size: .9rem; }
-.person .link { flex: none; }
-.foot-links { display: grid; padding: 0 20px; background: var(--surface); border-radius: 24px; }
-.foot-links .link { display: flex; align-items: center; min-height: 56px; padding: 12px 0; font-size: 1.06rem; font-weight: 400; line-height: 1.3; text-align: left; }
-.foot-links .link + .link { border-top: 1px solid var(--line); }
-.foot-links .link::after { inset: 0 -20px; }
-.foot-links .link.quiet { color: var(--ink); }
+/* Making a plan */
+.daycard { padding: 16px 16px 18px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.dayline { max-width: 100%; margin-top: 2px; text-align: center; font-size: 1.0625rem; font-weight: 600; }
+.dayline span { color: var(--muted); }
+.dayline span.all { color: var(--free); }
+.cnt:disabled > i { opacity: .38; }
+.timecard { padding: 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.timecard .step { width: 56px; height: 56px; padding: 0; border: 0; border-radius: 28px; flex: none; display: grid; place-items: center; background: var(--raised); color: var(--ink); touch-action: none; }
+.timecard .step:disabled { color: var(--line); }
+.tval { flex: 1; min-width: 0; text-align: center; font-size: 2.5rem; font-weight: 600; line-height: 1.1; letter-spacing: -.025em; white-space: nowrap; }
+.details { position: relative; display: flex; flex-direction: column; }
+.details label { display: flex; align-items: center; gap: 14px; min-height: 62px; padding: 0 20px; }
+.details label > span { min-width: 52px; flex: none; font-size: .75rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.details input { flex: 1; min-width: 0; height: 40px; padding: 0; border: 0; background: none; outline: none; color: var(--ink); caret-color: var(--accent); font-size: 1.125rem; font-weight: 600; letter-spacing: -.01em; text-overflow: ellipsis; }
+.details input::placeholder { color: var(--faint); font-weight: 500; opacity: 1; }
+.details label:focus-within > span { text-decoration: underline; text-underline-offset: 4px; }
+.details .tear-h { height: 0; margin: 0 14px; border-top: 2px dashed var(--bg); }
+.details .side { position: absolute; top: 52px; width: 20px; height: 20px; border-radius: 10px; background: var(--bg); }
+.details .side.l { left: -10px; } .details .side.r { right: -10px; }
+.scrap { align-self: center; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: none; font-size: .9375rem; font-weight: 600; color: var(--muted); }
 
-/* Home and joining */
-.lead { max-width: 21ch; font-size: 1.75rem; font-weight: 400; line-height: 1.25; letter-spacing: -.015em; overflow-wrap: anywhere; }
-.lead + p { margin-top: 10px; color: var(--muted); max-width: 34ch; }
-form.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.names { display: flex; flex-wrap: wrap; gap: 8px; }
+/* The group */
+.people { padding: 18px 8px 16px; display: flex; flex-direction: column; gap: 16px; align-items: center; }
+.discs4 { align-self: stretch; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 12px; justify-items: center; }
+.person { min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 5px; text-decoration: none; }
+.person svg, .person .add { width: min(76px, 100%); height: auto; aspect-ratio: 1; display: block; }
+.person .add { display: grid; place-items: center; color: var(--muted); }
+.person .add span { width: 66%; aspect-ratio: 1; border-radius: 50%; border: 2px dashed #5A5872; display: grid; place-items: center; }
+.person > b { max-width: 100%; padding: 0 4px; font-size: .875rem; font-weight: 500; line-height: 1.25rem; border-radius: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person.me > b { font-weight: 600; color: var(--accent); }
+.person > b.armed { white-space: normal; text-align: center; font-size: .8125rem; line-height: 1.1rem; padding: 2px 6px; }
+.person.inv > b { color: var(--muted); }
+.remind { padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; }
+.remind h3 { font-size: 1.125rem; font-weight: 600; }
+.remind p { max-width: 280px; margin-top: 4px; font-size: .9375rem; line-height: 1.4; color: var(--muted); }
+.seg { display: flex; width: 200px; padding: 3px; border-radius: 24px; background: var(--raised); }
+.seg button { flex: 1; height: 42px; padding: 0; border: 0; border-radius: 21px; background: none; color: var(--muted); font-size: 1rem; font-weight: 600; }
+.seg .on[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.seg .off[aria-pressed="true"] { background: var(--cant); color: var(--ink); }
+.ends .btn { background: var(--card); color: var(--danger); }
+.report { align-self: center; margin-top: 6px; }
 
-/* First run: one question a screen. The screen fills the phone so the way on,
-   and the small print, sit at the foot. */
-.onb { display: flex; flex-direction: column; gap: 22px; min-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
-.onb .lead { max-width: 20ch; margin: 8px 6px 0; text-wrap: balance; }
-.onb .ask { padding: 0 6px; font-size: 1.75rem; font-weight: 400; line-height: 1.25; letter-spacing: -.015em; }
-.onb form.stack { gap: 14px; }
-.onb form.stack input { min-height: 56px; font-size: 18px; }
-.onb .end { margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.inv .kick { margin: 8px 0 2px; padding: 0 6px; font-size: 1rem; color: var(--muted); }
-.inv .ask { overflow-wrap: anywhere; }
-.inv .who { margin-top: 8px; padding: 0 6px; color: var(--muted); overflow-wrap: anywhere; }
-.inv .wk-cap { padding: 0 8px; font-size: .9rem; color: var(--muted); }
-.inv .wk-say.none { font-weight: 400; color: var(--muted); }
-.inv .wk-say.none::before { background: var(--line-strong); }
-.inv .end { gap: 14px; }
-.inv .mine { display: grid; gap: 10px; padding-top: 6px; }
-.inv .mine p { padding: 0 6px; font-size: .9rem; color: var(--muted); }
-.inv .names .btn { min-height: 44px; padding: 0 18px; font-size: .95rem; }
-.inv .legal { margin-top: -4px; }
-.onb .groups-acts { grid-template-columns: 1fr 1fr; }
-.onb .groups-acts .btn { padding: 0 10px; }
-/* A step sits at the top, under its question, so the keyboard clears it. */
-.onb .mid { flex: 1; display: flex; flex-direction: column; gap: 20px; padding-top: 8px; }
-.bad { padding: 0 6px; color: var(--neg); font-size: .9rem; }
-/* A join code: four letters, typed into one field drawn as four boxes. */
-.code-in { position: relative; display: block; }
-.code-in input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 18px; }
-.cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.cells i { display: grid; place-items: center; height: 76px; font-style: normal; font-size: 2rem; font-weight: 400; background: var(--field, var(--surface)); border-radius: 22px; }
-.code-in:focus-within .cells i.at { box-shadow: inset 0 0 0 2px var(--accent); }
-/* Not ready yet: an outline with muted text, never a faded slab that reads as live in the dark */
-.btn:disabled { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--muted); opacity: 1; cursor: default; }
-.invite-foot { display: flex; justify-content: center; }
-/* The other way to invite is a small grey pill, not a word */
-.invite-foot .link { flex: none; min-width: 44px; min-height: 36px; padding: 0 14px; border-radius: 99px; background: linear-gradient(var(--key-hi), var(--key)); box-shadow: var(--rim); color: var(--ink); }
-.invite-foot .link::after { inset: -4px 0; }
-.invite-foot .link:active { background: var(--key-down); }
+/* About */
+.about-id { padding: 28px 16px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.about-id .icon { width: 84px; height: 84px; border-radius: 19px; display: block; }
+.about-id b { font-size: 1.625rem; font-weight: 600; line-height: 1.875rem; }
+.about-id p { margin-top: -6px; font-size: .9375rem; color: var(--muted); }
+.ver { height: 30px; padding: 0 14px; border-radius: 15px; display: flex; align-items: center; box-shadow: inset 0 0 0 1px rgba(156, 138, 255, .4); color: var(--accent); font-size: .875rem; font-weight: 500; }
+.rows { padding: 4px 16px; display: flex; flex-direction: column; }
+.rows a { min-height: 56px; padding: 8px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-decoration: none; color: var(--ink); }
+.rows a + a { border-top: 1px solid var(--line); }
+.rows a > span { display: flex; flex-direction: column; gap: 1px; font-size: 1.0625rem; }
+.rows small { font-size: .8125rem; color: var(--muted); }
+.rows svg { flex: none; color: var(--faint); }
+.made { padding: 14px 0 max(30px, calc(env(safe-area-inset-bottom, 0px) + 14px)); text-align: center; font-size: .8125rem; color: var(--faint); }
 
-/* A weekend in miniature: a bar a friend for each slot, and the slot that suits everyone. */
-.wk { display: grid; gap: 14px; padding: 18px 12px 18px; background: var(--surface); border-radius: 24px; }
-.wk-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-.wk-col { display: grid; gap: 6px; padding: 10px 6px; border: 1.5px solid transparent; border-radius: 14px; }
-.wk-col.best { border-color: var(--ink); }
-.wk-col b { display: block; margin-bottom: 4px; font-size: .76rem; font-weight: 500; line-height: 1.25; text-align: center; }
-.wk-col b span { display: block; font-weight: 400; color: var(--muted); }
-.wk-col i { height: 16px; border-radius: 5px; background: var(--line); animation: wk-in .45s both; animation-delay: calc(var(--c) * 80ms + var(--r) * 40ms + 120ms); }
-.wk-col i.f { background: var(--pos); }
-.wk-col i.m { background: var(--mid); }
-.wk-say { display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: .92rem; font-weight: 500; }
-.wk-say::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pos); }
-@keyframes wk-in { from { opacity: 0; transform: scaleX(.4); } }
+/* Your evenings */
+.eve-mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; text-align: center; padding: 12px 0; }
+.eve-q { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.eve-q h1 { font-size: 2.75rem; font-weight: 600; line-height: 1.05; letter-spacing: -.025em; }
+.eve-q h1 span { color: var(--free); }
+.eve-days { display: grid; grid-template-columns: repeat(7, minmax(0, 49px)); justify-content: center; width: 100%; }
+.ed { min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ed i { width: min(44px, 100%); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 1.0625rem; font-weight: 600; background: var(--idle); color: var(--muted); transition: background-color .2s ease; }
+.ed.on i { background: var(--free); color: var(--on-accent); }
+.ed.now i { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px rgba(156, 138, 255, .6), 0 0 20px 3px rgba(156, 138, 255, .45); }
+.ed span { font-size: .75rem; color: var(--faint); }
+.ed.now span { font-weight: 600; color: var(--accent); }
+.ed:disabled { opacity: .38; }
 
-/* Two tiles, one under the other: the choice is the page. */
-.pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.pick button { appearance: none; display: grid; justify-items: center; gap: 4px; padding: 30px 18px 28px; text-align: center; color: var(--ink); background: var(--surface); border: 0; border-radius: 24px; }
-.pick button:active { background: var(--key); }
-.pick .ic { display: grid; place-items: center; width: 54px; height: 54px; margin-bottom: 12px; border-radius: 50%; background: linear-gradient(var(--key-hi), var(--key)); box-shadow: var(--rim), var(--lift); color: var(--ink); }
-.pick .ic svg { width: 24px; height: 24px; }
-/* Join shows what a code looks like. */
-.pick .eg { display: flex; align-items: center; gap: 6px; height: 54px; margin-bottom: 12px; }
-.pick .eg i { display: grid; place-items: center; width: 36px; height: 44px; font-style: normal; font-size: 1.1rem; font-weight: 500; color: var(--muted); border-radius: 12px; background: var(--bg); }
-.pick strong { display: block; font-size: 1.35rem; font-weight: 500; line-height: 1.25; letter-spacing: -.01em; }
-.pick small { display: block; font-size: .95rem; color: var(--muted); }
-
-/* A group on the home screen: its weekend at a glance. */
-.gcards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.gcard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px 12px 18px; background: var(--surface); border-radius: 24px; text-decoration: none; color: var(--ink); }
-.gcard:active { background: var(--key); }
-.gcard-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 8px; }
-/* How many and when as the small label, the group's name large under it */
-.gcard-head > span { display: flex; flex-direction: column-reverse; min-width: 0; }
-.gcard-head strong { display: block; font-size: 1.4rem; font-weight: 400; line-height: 1.25; letter-spacing: -.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gcard-head small { display: block; font-size: .9rem; color: var(--muted); }
-.gcard-head svg { flex: none; color: var(--line-strong); }
-.gcard .wk-col i { height: 10px; border-radius: 3px; animation-duration: .35s; animation-delay: calc(var(--c) * 45ms + var(--r) * 20ms + 60ms); }
-.gcard .wk-say.none { font-weight: 400; color: var(--muted); }
-.gcard .wk-say.none::before { background: var(--line-strong); }
-
-.legal { margin-top: 4px; padding: 10px 0; text-align: center; font-size: .8rem; color: var(--muted); }
-.legal a { position: relative; color: inherit; }
-/* Small on screen, a full-size tap */
-.legal a::after { content: ""; position: absolute; inset: -14px -8px; }
-/* A page of its own (About, You and the group): it fills the screen and Back leaves it */
-.sheet.page { --field: var(--surface); top: 0; max-width: none; max-height: none; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px); border-radius: 0; background: var(--bg); }
-.sheet.page.rise { animation: dim .18s; }
-/* Both pages share one shell, measured as the family's About is: its head, its gutters, its gaps */
-.sheet.page > * { width: 100%; max-width: 480px; margin-inline: auto; }
-.sheet-head.back { justify-content: flex-start; padding: 14px max(18px, env(safe-area-inset-right, 0px)) 6px max(18px, env(safe-area-inset-left, 0px)); }
-.sheet-head.back h2 { font-size: 1.35rem; }
-.sheet.page .sheet-body { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 14px max(18px, env(safe-area-inset-right, 0px)) max(22px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); }
-.sheet.page .about-foot { margin-top: auto; }
-/* Room under the last row, so a message at the foot of the screen never sits on it */
-.sheet.page .sheet-body.foot-room { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
-/* About. What this is, on a card of its own: the icon, with the name and a line about it beside it.
-   Then rounded lists, a row for each thing, with a hairline between them. */
-.about-id { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 16px; row-gap: 2px; padding: 18px 20px; background: var(--surface); border-radius: 24px; text-align: left; }
-.about-id img { grid-row: 1 / 3; border-radius: 13px; }
-.about-id p, .about-foot { margin: 0; }
-/* The words keep their column if the icon is missing */
-.about-id p { grid-column: 2; }
-.about-id .about-name { align-self: end; font-size: 1.25rem; font-weight: 500; letter-spacing: -.01em; line-height: 1.25; }
-.about-id .about-tag { align-self: start; font-size: .95rem; line-height: 1.35; color: var(--muted); }
-.about-links { display: grid; padding: 0 20px; background: var(--surface); border-radius: 24px; }
-.about-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; margin: 0; padding: 12px 0; font-size: 1.06rem; line-height: 1.3; color: var(--ink); text-align: left; text-decoration: none; }
-.about-row + .about-row { border-top: 1px solid var(--line); }
-.about-row small { display: block; margin-top: 2px; font-size: .9rem; color: var(--muted); }
-/* A value at the right of its row, as the version's number is */
-.about-row > span + span { flex: none; font-size: 1rem; color: var(--muted); }
-a.about-row::after { content: ""; flex: none; width: 9px; height: 9px; margin-right: 3px; border: solid var(--line-strong); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
-.about-foot { text-align: center; font-size: .8rem; line-height: 1.55; color: var(--muted); }
-/* Nothing to show: what went wrong in a line or two, and the way on */
-.lone { display: grid; gap: 10px; justify-items: start; margin-top: 8px; padding: 0 6px; }
-.lone h1 { font-size: 1.5rem; font-weight: 400; line-height: 1.25; letter-spacing: -.01em; }
-.lone p { color: var(--muted); }
-.lone .btn { margin-top: 12px; }
-
+/* Messages: one or two lines, most of the width, above the screen's own buttons */
 #toast {
-  position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 20;
-  background: var(--ink); color: var(--on-ink); border-radius: 18px; padding: 7px 16px; font-size: .95rem; font-weight: 500; text-align: center;
-  opacity: 0; pointer-events: none; transition: opacity .15s; max-width: calc(100vw - 32px);
+  position: fixed; left: 50%; bottom: 24px; z-index: 30; transform: translateX(-50%);
+  width: max-content; max-width: min(440px, calc(100vw - 32px)); padding: 10px 18px; border-radius: 16px;
+  background: var(--ink); color: var(--on-accent); font-size: .9375rem; font-weight: 600; line-height: 1.35; text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity .15s ease;
 }
 #toast.show { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div id="sheet"></div>
-<div class="menu pick-menu" id="pickMenu" role="menu" hidden></div>
-<div id="toast" role="status"></div>
-<script src="lib.js?v=3"></script>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="lib.js?v=4"></script>
 <!-- ios:cut -->
 <script>
 if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -553,7 +425,10 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
 (() => {
   const L = Muster;
   const app = document.getElementById('app'), sheetRoot = document.getElementById('sheet'), toastEl = document.getElementById('toast');
-  const WEEKS = 8;
+  // How many weeks past this one can be looked at.
+  const AHEAD = 7;
+  // The most people a group can have; the server turns away a join past it.
+  const FULL = 40;
 
   // The app lends what a page can't do alone: the share sheet, a tick under the
   // thumb, the calendar, reminders. The server is asked by its full address.
@@ -565,66 +440,81 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   const SITE = /* ios:cut */!shell ? location.origin : /* ios:end */'https://muster.teloone.au';
   const API = /* ios:cut */!shell ? '' : /* ios:end */SITE;
   const tell = m => shell.postMessage(JSON.stringify(m));
+  // Where a place opens: the phone's own maps app.
+  /* ios:cut */
+  // (On the website, Google Maps; in the Android app, a geo: link its maps app takes.)
+  /* ios:end */
+  const MAPS = /* ios:cut */!shell ? 'https://www.google.com/maps/search/?api=1&query=' : 'geo:0,0?q=' || /* ios:end */'maps://?q=';
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rid = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const clean = (s, max) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
   const ls = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
 
-  // The family's drawings, the same in every app: settings, back, three dots, close, info, share, the tick.
-  const GEAR = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.9 19.9 7.45v9.1L12 21.1l-7.9-4.55v-9.1z"/><circle cx="12" cy="12" r="3"/></svg>';
-  const BACK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12H3M10.5 4.5 3 12l7.5 7.5"/></svg>';
-  const DOTS = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="currentColor"><circle cx="10" cy="3.6" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="10" cy="16.4" r="1.7"/></svg>';
-  const SHUT = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m4 4 10 10M14 4 4 14"/></svg>';
-  const INFO = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.7" r=".5" fill="currentColor"/></svg>';
-  const SHARE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M5 13v5.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V13"/></svg>';
-  const TICK = '<svg class="tick" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 10.5 4 4 8-9"/></svg>';
-  // Muster's own mark, as on its icon, for the header of the home and start screens.
-  const LOGO = '<svg width="26" height="26" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="21" fill="#6A4BD4"/><circle cx="26.5" cy="48" r="10" fill="#FFFFFF"/><circle cx="48.5" cy="48" r="8.5" fill="none" stroke="#FFFFFF" stroke-width="3"/><path d="M48.5 38a10 10 0 0 0 0 20z" fill="#FFFFFF"/><rect x="61.5" y="45.5" width="18" height="5" rx="2.5" fill="#FFFFFF"/></svg>';
-  const DOWN = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>';
-  const ANSWERS = [['f', 'Free'], ['m', 'Maybe'], ['b', 'Busy']];
-  const REPLIES = [['in', 'Going'], ['maybe', 'Maybe'], ['out', 'No']];
+  // The drawings: chevrons, share, settings, close, the tick, plus and minus, a pencil.
+  const sv = (d, size = 22, w = 1.75) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const LEFT = sv('<path d="M15 5l-7 7 7 7"/>'), LEFT20 = sv('<path d="M15 5l-7 7 7 7"/>', 20), RIGHT20 = sv('<path d="M9 5l7 7-7 7"/>', 20);
+  const DOWN = sv('<path d="M6 9l6 6 6-6"/>', 18);
+  const SHARE = sv('<path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>');
+  const TUNE = sv('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>');
+  const SHUT = sv('<path d="M6 6l12 12M18 6L6 18"/>');
+  const TICK = sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 20, 2.4);
+  const PLUS = sv('<path d="M12 5v14M5 12h14"/>', 24), MINUS = sv('<path d="M5 12h14"/>', 24);
+  const PEN = sv('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', 20);
+  const ADD = sv('<path d="M12 5v14M5 12h14"/>');
+  // Muster's icon: three discs, where two overlap a lighter violet, the middle of all three lit.
+  let iconN = 0;
+  function icon(size, cls = 'icon') {
+    const a = 'ia' + (++iconN), b = 'ib' + iconN;
+    return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 1024 1024" aria-hidden="true"><defs><clipPath id="${a}"><circle cx="512" cy="386" r="224"/></clipPath><clipPath id="${b}"><circle cx="635" cy="599" r="224"/></clipPath></defs><rect width="1024" height="1024" fill="#231A4E"/><circle cx="512" cy="386" r="224" fill="#5540C2"/><circle cx="635" cy="599" r="224" fill="#5540C2"/><circle cx="389" cy="599" r="224" fill="#5540C2"/><g clip-path="url(#${a})"><circle cx="635" cy="599" r="224" fill="#8468F2"/><circle cx="389" cy="599" r="224" fill="#8468F2"/></g><g clip-path="url(#${b})"><circle cx="389" cy="599" r="224" fill="#8468F2"/></g><g clip-path="url(#${a})"><g clip-path="url(#${b})"><circle cx="389" cy="599" r="224" fill="#F3EFFF"/></g></g></svg>`;
+  }
 
   let saved = ls.get('muster.groups', []);
   let G = null;            // the open group: { id, me, state, queue, gone, failed, offline }
-  let ui = { open: {}, week: null, menu: false, sheet: null, confirm: null };
-  let view = '', drawn = null;
+  const fresh = () => ({ week: L.weekKey(new Date()), sel: -1, stack: [], confirm: null, bad: false, code: '', dup: '' });
+  let ui = fresh();
+  let view = '', path = location.pathname, shown = '';
 
   // ---- Keeping in step with the server ----
 
-  const persist = g => { ls.set('muster.g.' + g.id, { state: g.state, queue: g.queue }); plan(); };
+  const persist = g => { ls.set('muster.g.' + g.id, { state: g.state, queue: g.queue }); schedule(); };
   function remember(g) {
     const at = saved.findIndex(s => s.id === g.id);
     const row = { id: g.id, name: g.state ? g.state.group.name : (at >= 0 ? saved[at].name : ''), me: g.me };
     if (at >= 0) saved[at] = row; else saved.unshift(row);
     ls.set('muster.groups', saved);
-    plan();
+    schedule();
+  }
+  function forget(id) {
+    saved = saved.filter(s => s.id !== id); ls.set('muster.groups', saved); ls.del('muster.g.' + id);
+    if (ls.get('muster.last', '') === id) ls.del('muster.last');
+    schedule();
   }
 
-  function forget(id) { saved = saved.filter(s => s.id !== id); ls.set('muster.groups', saved); ls.del('muster.g.' + id); plan(); }
-
-  // The Thursday reminder. The phone shows it by itself: one
-  // for each weekend ahead you haven't fully answered, at 6 the evening before.
+  // The weekly reminder. The phone shows it by itself: on Sunday at 6 pm, for each
+  // week ahead whose evenings you haven't all marked in one of your groups.
   const remindOn = () => !!ls.get('muster.remind', false);
   // Notifications were refused: only the phone's Settings can turn them back on.
   let remindBlocked = false;
   let planned = '';
-  function plan() {
+  function schedule() {
     /* ios:cut */
     if (!shell) return;
     /* ios:end */
-    const items = [], now = Date.now();
+    const items = [], now = Date.now(), first = L.weekKey(new Date());
     if (remindOn()) {
       const mine = saved.map(g => ({ g, c: ls.get('muster.g.' + g.id, null) })).filter(x => x.g.me && x.c && x.c.state);
-      for (const w of L.weeks(new Date(), WEEKS)) {
-        const at = L.parse(L.addDays(w, -1)); at.setHours(18, 0, 0, 0);
+      for (let k = 1; k <= 8; k++) {
+        const w = L.addDays(first, 7 * k), at = L.parse(L.addDays(w, -1));
+        at.setHours(18, 0, 0, 0);
         if (at.getTime() <= now) continue;
-        const open = mine.find(x => (((x.c.state.marks || {})[x.g.me] || {})[w] || L.BLANK).includes('-'));
-        if (open) items.push({ id: 'weekend-' + w, at: at.getTime(), title: open.g.name || 'Muster', body: "Mark when you're free this weekend.", open: '/g/' + open.g.id });
+        const open = mine.find(x => L.eves(x.c.state, x.g.me, w).includes('-'));
+        if (open) items.push({ id: 'week-' + w, at: at.getTime(), title: 'Muster', body: 'Which evenings are you free this week?', open: '/g/' + open.g.id });
       }
     }
     const next = JSON.stringify(items);
@@ -656,19 +546,30 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     let ok = false;
     try {
       const sending = g.queue.slice(0, SLICE);
+      // A copy kept by the page before evenings existed has none: it is fetched whole, never "unchanged".
+      const tag = g.state && g.state.group.version && g.state.eves ? { 'If-None-Match': `"${g.state.group.version}"` } : {};
       const res = sending.length
         ? await fetch(`${API}/api/g/${g.id}/ops`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: sending }) })
-        : await fetch(`${API}/api/g/${g.id}`, { cache: 'no-store', headers: g.state && g.state.group.version ? { 'If-None-Match': `"${g.state.group.version}"` } : {} });
+        : await fetch(`${API}/api/g/${g.id}`, { cache: 'no-store', headers: tag });
       if (leaving.has(g.id)) { busy = false; return; }
       if (res.status === 304) {
         ok = true;
       } else if (res.ok) {
-        const fresh = await res.json();
+        const got = await res.json();
+        // Who the server itself had, before this phone's own changes go on top: someone only
+        // added here (a join the server turned away, say) was never in, so is not removed.
+        const seen = got.members.map(m => m.id);
+        const had = g.state && (g.state.seen || g.state.members.map(m => m.id));
+        const wasIn = !!(g.me && had && had.includes(g.me));
+        got.seen = seen;
         g.queue = g.queue.slice(sending.length);
-        g.queue.forEach(op => L.applyOp(fresh, op));
-        g.state = fresh;
+        g.queue.forEach(op => L.applyOp(got, op));
+        g.state = got;
         ok = true;
-        if (!g.left) { persist(g); if (g.me) remember(g); }
+        if (wasIn && !L.member(got, g.me)) {
+          // Taken out of the group by someone else: it goes from this phone.
+          g.gone = true; g.why = 'removed'; g.queue = []; g.me = null; forget(g.id);
+        } else if (!g.left) { persist(g); if (g.me) remember(g); }
       } else if (res.status === 404 && (await res.json().catch(() => ({}))).error === 'No such group') {
         // Only the server's own word for it: any other 404 is a fault on the way, tried again.
         g.gone = true; g.queue = []; ok = true; if (saved.some(s => s.id === g.id)) g.why = 'deleted'; forget(g.id);
@@ -704,24 +605,33 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   window.addEventListener('online', () => sync());
 
   // ---- Which screen ----
+  // First run is a few steps at "/", each an entry in the phone's history (state.step), so
+  // Back goes to the step before. state.fd counts how many of those entries a flow has made,
+  // so finishing it can step back over them all and leave only the group behind.
 
+  const st = () => history.state || {};
   function route() {
     const m = location.pathname.match(/^\/g\/([A-Za-z0-9_-]{22})\/?$/);
     const j = location.pathname.match(/^\/j\/([A-Za-z]{4})\/?$/);
-    ui = { open: {}, week: null, menu: false, sheet: null, confirm: null };
-    // This weekend is the one open to begin with.
-    ui.week = L.weekKey(new Date());
-    // A join code's short link: find its group, then carry on as if its link had been opened.
+    ui = fresh();
     if (j) { G = { id: '', code: j[1].toUpperCase(), me: null, state: null, queue: [] }; seek(); }
-    // A group link that's the wrong length: say so, rather than show the home screen.
+    // A group link that's the wrong length: say so, rather than show the welcome.
     else if (!m && /^\/[gj]\//.test(location.pathname)) G = { id: '', me: null, state: null, queue: [], gone: true, why: location.pathname[1] === 'j' ? 'none' : '' };
-    else if (!m) { G = null; }
-    else {
+    else if (!m) {
+      G = null;
+      // With groups saved, the app opens on the last one used.
+      if (!st().step && saved.length) {
+        const last = ls.get('muster.last', ''), id = saved.some(s => s.id === last) ? last : saved[0].id;
+        history.replaceState(null, '', '/g/' + id); path = location.pathname;
+        return route();
+      }
+    } else {
       const id = m[1], s = saved.find(x => x.id === id), c = ls.get('muster.g.' + id, null);
       G = { id, me: s ? s.me : null, state: c ? c.state : null, queue: c && c.queue ? c.queue : [] };
+      if (s) ls.set('muster.last', id);
       sync();
     }
-    view = '';
+    shown = String(st().step || '');
     owe();
     render();
     renderSheet();
@@ -738,397 +648,490 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   async function seek() {
     const g = G, r = await find(g.code);
     if (g !== G) return;
-    if (r.id) { history.replaceState(null, '', '/g/' + r.id); path = location.pathname; return route(); }
+    if (r.id) { history.replaceState(st(), '', '/g/' + r.id); path = location.pathname; return route(); }
     if (r.err === 'net') g.failed = true; else { g.gone = true; g.why = r.err; }
     render();
   }
-  let path = location.pathname;
   // A form that led somewhere gives up its place, so Back doesn't return to it.
   function go(to, swap) { history[swap ? 'replaceState' : 'pushState'](null, '', to); path = location.pathname; route(); }
-  // Back closes an open sheet and stays on the board.
+  function toStep(s, to = '/') {
+    history.pushState({ step: s, fd: (st().fd || 0) + 1 }, '', to); path = location.pathname;
+    route();
+  }
+  // A flow is over: back to where it began, which becomes the group, with its evenings asked for.
+  let finishing = null;
+  function finish(ask) {
+    const fd = st().fd || 0;
+    finishing = { id: G.id, ask };
+    if (fd) history.go(-fd);
+    else { history.replaceState(null, '', '/g/' + G.id); onFinish(); }
+  }
+  function onFinish() {
+    const f = finishing; finishing = null;
+    path = location.pathname; route();
+    if (f.ask && view === 'board') openSheet({ kind: 'evenings', w: L.weekKey(new Date()), marks: marksFor(L.weekKey(new Date())) });
+  }
   window.addEventListener('popstate', () => {
-    // An open list goes before anything else: Back puts it away and leaves its sheet open.
-    if (picking && ui.sheet && location.pathname === path) { closePick(); history.pushState({ sheet: 1 }, ''); return; }
-    closePick();
-    if (location.pathname === path) {
-      if (ui.sheet) { ui.sheet = null; ui.confirm = null; renderSheet(); }
-      else if (!G) { ui.bad = false; ui.code = ''; render(); window.scrollTo(0, 0); }
-      return;
-    }
+    if (finishing) { history.replaceState(null, '', '/g/' + finishing.id); return onFinish(); }
+    // Back closes the sheet or page on top first.
+    const want = st().sheet || 0;
+    if (ui.stack.length > want) { ui.stack.length = want; ui.confirm = null; renderSheet(); return; }
+    if (location.pathname === path && String(st().step || '') === shown) return;
     path = location.pathname; route();
   });
 
-  const kind = () => !G ? 'home' : G.gone ? 'gone' : !G.state ? (G.failed ? 'failed' : 'loading') : (!G.me || !L.member(G.state, G.me)) ? 'join' : 'board';
-  // After news from the server: redraw the board, but leave a form someone may be typing in.
-  function refresh(force) {
-    const k = kind();
-    if (k !== view || k === 'board' || force && k !== 'home' && k !== 'join') render();
-    // An open sheet keeps up too, unless someone is typing or choosing in it.
+  const kind = () => {
+    if (st().step === 3 && G && G.me && G.state && !G.gone) return 'flow';
+    if (!G) return 'flow';
+    if (G.gone) return 'gone';
+    if (!G.state) return G.failed ? 'failed' : 'loading';
+    if (!G.me || !L.member(G.state, G.me)) return 'join';
+    return 'board';
+  };
+  // After news from the server: redraw, but leave a form someone may be typing in.
+  function refresh() {
+    if (ui.week < L.weekKey(new Date())) { ui.week = L.weekKey(new Date()); ui.sel = -1; }
+    render();
+    // An open page keeps up too, unless someone is typing in it.
     const at = document.activeElement;
-    if (ui.sheet && view === 'board' && !(at && sheetRoot.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) renderSheet(true);
+    if (ui.stack.length && !(at && sheetRoot.contains(at) && at.tagName === 'INPUT')) renderSheet(true);
   }
 
+  let drawn = '';
   function render() {
     view = kind();
     /* ios:cut */
-    document.title = G && G.state ? `${G.state.group.name} · Muster` : 'Muster';
+    document.title = G && G.state && view === 'board' ? `${G.state.group.name} · Muster` : 'Muster';
     /* ios:end */
-    if (view !== 'board' && ui.sheet && ui.sheet.kind !== 'about') { ui.sheet = null; renderSheet(); }
-    const html = ({ home, gone, failed, loading, join, board })[view]();
-    // Nothing new: leave the page alone, so focus and half-typed names survive.
-    if (html === drawn) return;
-    drawn = html;
-    const was = stage, old = snap();
-    stage = view + '|' + (view === 'home' ? step() : G ? G.id : '');
-    // The strip of weekends, while the same board is drawn again: if nothing in it has changed
-    // it is left standing and the rest is drawn round it, so a finger moving it isn't cut
-    // short; if it has, it keeps its place and the tile that had the keyboard gets it back.
-    // Arriving at a board, the open tile is brought into sight instead.
-    const strip0 = stage === was ? app.querySelector('.strip') : null, sx = strip0 ? strip0.scrollLeft : null;
-    const held = strip0 && strip0.contains(document.activeElement) ? document.activeElement.id : '';
-    const next = strip0 ? document.createElement('template') : null;
-    if (next) next.innerHTML = html;
-    const strip1 = next ? [...next.content.children].find(n => n.classList.contains('strip')) : null;
-    if (strip1 && strip1.outerHTML === strip0.outerHTML) {
-      const kids = [...next.content.childNodes], k = kids.indexOf(strip1);
-      [...app.childNodes].forEach(n => { if (n !== strip0) n.remove(); });
-      strip0.before(...kids.slice(0, k)); strip0.after(...kids.slice(k + 1));
-    } else {
-      app.innerHTML = html;
-      const strip = app.querySelector('.strip');
-      if (strip && sx != null) { strip.scrollLeft = sx; const el = held && document.getElementById(held); if (el) el.focus({ preventScroll: true }); }
-      else if (strip) { const on = strip.querySelector('[aria-selected="true"]'); if (on) inView(on); }
-    }
-    move(old, stage !== was);
+    if (view !== 'board' && ui.stack.length && !ui.stack.every(s => s.kind === 'about' || s.kind === 'claim')) { ui.stack = []; renderSheet(); }
+    if (view === 'board') return drawBoard();
+    const k = view === 'flow' ? 'f' + (st().step === 'code' ? 'code' : st().step || 0) : view;
+    drawStage(k === 'fcode' ? 'code' : k);
   }
 
   // ---- Movement ----
-  // The page is drawn afresh each time, so what moves is worked out from where
-  // each named piece (data-k) sat before and sits now: a piece that changed
-  // place slides there, a new one arrives, a changed one shows it.
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const EASE = 'cubic-bezier(.2, .9, .3, 1)';
-  let stage = '';
-  function snap() {
-    const m = new Map();
-    if (calm.matches || !app.animate) return m;
-    for (const el of app.querySelectorAll('[data-k]')) m.set(el.dataset.k, { r: el.getBoundingClientRect(), sig: el.dataset.sig });
-    return m;
+  const moving = () => !calm.matches && !!app.animate;
+  // Pieces of a new screen arrive one after another.
+  function arrive(els) {
+    if (!moving()) return;
+    els.forEach((el, n) => el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: Math.min(n, 6) * 45, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
   }
-  function move(old, fresh) {
-    if (calm.matches || !app.animate) return;
-    // A new screen comes in a piece at a time.
-    if (fresh) {
-      [...app.children].forEach((el, n) => el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: Math.min(n, 6) * 45, easing: EASE, fill: 'backwards' }));
-      return;
-    }
-    const els = [...app.querySelectorAll('[data-k]')], by = new Map();
-    for (const el of els) {
-      const o = old.get(el.dataset.k); if (!o) continue;
-      const r = el.getBoundingClientRect();
-      by.set(el, { x: o.r.left - r.left, y: o.r.top - r.top, o, r });
-    }
-    let born = 0;
-    for (const el of els) {
-      const d = by.get(el), fx = el.dataset.fx;
-      if (!d) {
-        if (!fx) el.animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: Math.min(born++, 14) * 16, easing: EASE, fill: 'backwards' });
-        continue;
-      }
-      // Inside something that itself moved, only the difference is this piece's own.
-      const up = el.parentElement.closest('[data-k]'), u = up && by.get(up);
-      const x = d.x - (u ? u.x : 0), y = d.y - (u ? u.y : 0), changed = d.o.sig !== el.dataset.sig;
-      if (fx === 'tick') { if (changed) el.animate([{ opacity: 0, transform: 'translateY(70%)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE }); }
-      else if (fx === 'pop') { if (changed) el.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(1.9)' }, { transform: 'scaleY(1)' }], { duration: 320, easing: 'ease-out' }); }
-      else if (Math.abs(x) > .5 || Math.abs(y) > .5) el.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 360, easing: EASE });
-      else if (changed) el.animate([{ transform: 'scale(.9)' }, { transform: 'none' }], { duration: 260, easing: EASE });
+  // A number or a mark that changed gives a small start.
+  function nudge(before) {
+    if (!moving()) return;
+    for (const el of app.querySelectorAll('[data-k]')) {
+      const was = before.get(el.dataset.k);
+      if (was != null && was !== el.dataset.sig) el.animate([{ transform: 'scale(.82)' }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.3,1.4,.5,1)' });
     }
   }
-
-  // ---- Screens ----
-
-  const chev = () => '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>';
-  const ABOUT = `<button class="icon-btn" data-act="about" aria-label="About">${INFO}</button>`;
-  const BRAND = `<a class="brand" href="/" data-nav>${LOGO}<span class="mark">Muster</span></a>`;
-  const bar = () => `<header class="top">${BRAND}${ABOUT}</header>`;
-
-  // The terms, privacy and the way to us live in About. The screens that begin
-  // something say only that going on agrees to the terms.
-  const agree = () => `<p class="legal">By continuing you agree to the <a href="https://teloone.au/apps/muster/terms/">terms</a>.</p>`;
-
-  // Home asks one thing a screen. Each step is an entry in the phone's history,
-  // so back, and a swipe from the edge, go to the step before.
-  const step = () => (history.state && history.state.step) || '';
-  let after = '';
-  function toStep(s) {
-    history.pushState({ step: s }, '', '/'); path = location.pathname;
-    ui.bad = false; ui.code = '';
-    render(); window.scrollTo(0, 0);
-    const el = app.querySelector('.onb form input'); if (el) el.focus();
-  }
-  const stepBar = () => `<header class="top"><div class="top-left"><button class="icon-btn" data-act="back" aria-label="Back">${BACK}</button><span class="mark">Muster</span></div></header>`;
-  const WEEKEND = ['fbmf', 'bfbm', 'ffff', 'mfbb', 'bmfb'];
-  const weekend = () => `<div class="wk" role="img" aria-label="Four friends' answers for each part of the weekend. Saturday night suits everyone.">
-      <div class="wk-grid" aria-hidden="true">${L.SLOTS.map((sl, c) => `<div class="wk-col${c === 2 ? ' best' : ''}"><b>${sl.day}<span>${sl.part}</span></b>${[...WEEKEND[c]].map((v, r) => `<i class="${v}" style="--c:${c};--r:${r}"></i>`).join('')}</div>`).join('')}</div>
-      <p class="wk-say" aria-hidden="true">Saturday night suits everyone</p>
-    </div>`;
-
-  const PLUS = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>';
-  // A group as the phone last saw it: this weekend, a bar a person for each slot.
-  function peek(st) {
-    const now = new Date(), week = L.weekKey(now), n = st.members.length, rows = Math.min(n, 8);
-    const top = L.best(st, [week], now)[0];
-    const cols = L.SLOTS.map((sl, i) => {
-      const r = L.roll(st, week, i);
-      // More than eight people share the eight bars out in proportion.
-      const cut = k => Math.round(k * rows / n);
-      const f = cut(r.f.length), m = Math.min(rows - f, cut(r.m.length)), b = Math.min(rows - f - m, cut(r.b.length));
-      const bars = 'f'.repeat(f) + 'm'.repeat(m) + 'b'.repeat(b) + '-'.repeat(rows - f - m - b);
-      return `<span class="wk-col${top && top.i === i ? ' best' : ''}"><b>${sl.day}<span>${sl.part}</span></b>${[...bars].map((v, r) => `<i class="${v === '-' ? '' : v}" style="--c:${i};--r:${r}"></i>`).join('')}</span>`;
-    }).join('');
-    return { top, cols, say: suits(top, n) };
-  }
-  function groupCard(s) {
-    const c = ls.get('muster.g.' + s.id, null), st = c && c.state;
-    const head = sub => `<span class="gcard-head"><span><strong>${esc(s.name || 'Group')}</strong>${sub ? `<small>${sub}</small>` : ''}</span>${chev()}</span>`;
-    if (!st || !st.members || !st.members.length) return `<a class="gcard" href="/g/${s.id}" data-nav>${head('')}</a>`;
-    const n = st.members.length, { top, cols, say } = peek(st);
-    return `<a class="gcard" href="/g/${s.id}" data-nav aria-label="${esc(s.name || 'Group')}. ${say}.">${head(`${n} ${n === 1 ? 'person' : 'people'} · This weekend`)}
-      <span class="wk-grid" aria-hidden="true">${cols}</span><span class="wk-say${top ? '' : ' none'}" aria-hidden="true">${say}</span></a>`;
+  // Redrawing keeps the keyboard's place: the control that had it gets it back.
+  const focusKey = el => el && el.dataset && el.dataset.act ? [el.dataset.act, el.dataset.d || '', el.dataset.dir || '', el.dataset.v || '', el.dataset.p || '', el.dataset.id || ''].join('|') : '';
+  function refocus(root, key) {
+    if (!key) return;
+    const el = [...root.querySelectorAll('[data-act]')].find(x => focusKey(x) === key);
+    if (el && !el.disabled) el.focus({ preventScroll: true });
   }
 
-  const steps = {
-    welcome: () => `<div class="onb">${bar()}
-      <h1 class="lead">See when everyone's free this weekend.</h1>
-      ${weekend()}
-      <div class="end"><button class="btn wide" data-act="step" data-s="name">Get started</button>${agree()}</div></div>`,
-    groups: () => `<div class="onb"><header class="top">${BRAND}<div class="top-right"><span class="top-when">${L.rangeLabel(L.weekKey(new Date()))}</span>${ABOUT}</div></header>
-      <h1 class="vh">Your groups</h1>
-      <nav class="gcards" aria-label="Your groups">${saved.map(groupCard).join('')}</nav>
-      <div class="end groups-acts"><button class="btn" data-act="step" data-s="create">Start a group</button><button class="btn ghost" data-act="step" data-s="link">Join a group</button></div></div>`,
-    name: () => `<div class="onb">${stepBar()}<div class="mid">
-      <h1 class="ask">What's your name?</h1>
-      <form class="stack" data-form="name" autocomplete="off">
-        <input type="text" name="me" maxlength="24" aria-label="Your name" value="${esc(ls.get('muster.name', ''))}" required autocapitalize="words" autocorrect="off" enterkeyhint="next">
-        <button class="btn wide">Continue</button>
-      </form></div></div>`,
-    choose: () => `<div class="onb">${stepBar()}<div class="mid even">
-      <h1 class="ask">Start a group, or join one?</h1>
-      <div class="pick">
-        <button data-act="step" data-s="create"><span class="ic">${PLUS}</span><strong>Start a group</strong><small>Then send your friends the code.</small></button>
-        <button data-act="step" data-s="link"><span class="eg" aria-hidden="true"><i>J</i><i>K</i><i>L</i><i>M</i></span><strong>Join a group</strong><small>With a code from a friend.</small></button>
-      </div></div></div>`,
-    create: () => `<div class="onb">${stepBar()}<div class="mid">
-      <h1 class="ask">Name your group</h1>
-      <form class="stack" data-form="create" autocomplete="off">
-        <input type="text" name="group" maxlength="40" aria-label="Group name" placeholder="The Usual Suspects" required autocapitalize="words" enterkeyhint="go">
-        <button class="btn wide">Start group</button>
-      </form></div></div>`,
-    link: () => `<div class="onb">${stepBar()}<div class="mid">
-      <h1 class="ask">Enter the group's code</h1>
-      <form class="stack" data-form="link" autocomplete="off">
-        <label class="code-in"><input type="text" name="link" aria-label="Group code, four letters" value="${esc(ui.code || '')}" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">${cells(ui.code || '')}</label>
-        ${ui.bad ? `<p class="bad" role="alert">${BAD[ui.bad]}</p>` : ''}
-        <button class="btn wide">Join</button>
-      </form></div></div>`,
+  // ---- The one-question screens ----
+
+  // Where the discs sit on each: how far apart (k), how large (s), which are solid
+  // (the others are dotted outlines), whether the icon's tile shows, and whether the
+  // middle where all three overlap is lit.
+  const DISCS = {
+    f0: { k: 1, s: .72, lit: [1, 1, 1], tile: 1, mid: 1 },
+    f1: { k: 2.15, s: 1, lit: [1, 0, 0], tile: 0, mid: 0 },
+    f2: { k: 1.62, s: 1, lit: [1, 1, 1], tile: 0, mid: 0 },
+    f3: { k: 1, s: 1, lit: [1, 1, 1], tile: 0, mid: 1 },
+    code: { k: 1.62, s: .86, lit: [0, 1, 1], tile: 0, mid: 0 },
+    join: { k: 1, s: .77, lit: [1, 1, 1], tile: 0, mid: 1 },
+    loading: { k: 1.62, s: .8, lit: [1, 1, 1], tile: 0, mid: 0 },
+    gone: { k: 1.62, s: .8, lit: [0, 0, 0], tile: 0, mid: 0 },
+    failed: { k: 1.62, s: .8, lit: [0, 0, 0], tile: 0, mid: 0 },
   };
-  const cells = v => `<span class="cells" aria-hidden="true">${[0, 1, 2, 3].map(k => `<i${k === v.length ? ' class="at"' : ''}>${v[k] || ''}</i>`).join('')}</span>`;
+  const ORDER = { f0: 0, f1: 1, f2: 2, f3: 3, code: 1, join: 2, loading: 2, gone: 3, failed: 3 };
+  const SPOT = [[0, -28.4], [24.6, 14.2], [-24.6, 14.2]];
+  const discSvg = c => {
+    const at = i => `transform: translate(${(130 + SPOT[i][0] * c.k).toFixed(1)}px, ${(125 + SPOT[i][1] * c.k).toFixed(1)}px)`;
+    return `<svg class="discs" viewBox="0 0 260 250" aria-hidden="true"><defs><clipPath id="dca"><circle cx="130" cy="96.6" r="44.8"/></clipPath><clipPath id="dcb"><circle cx="154.6" cy="139.2" r="44.8"/></clipPath></defs>
+      <g class="dg" style="transform: scale(${c.s})"><rect class="tile" x="27.6" y="19.4" width="204.8" height="204.8" rx="46" fill="#231A4E" style="opacity: ${c.tile}"/>
+      <g style="isolation: isolate">${[0, 1, 2].map(i => `<circle class="d" r="44.8" fill="#5540C2" style="${at(i)}; fill-opacity: ${c.lit[i]}"/>`).join('')}</g>
+      ${[0, 1, 2].map(i => `<circle class="o" r="43.8" fill="none" stroke="#5A5872" stroke-width="2" stroke-dasharray="5 7" style="${at(i)}; opacity: ${c.lit[i] ? 0 : 1}"/>`).join('')}
+      <g clip-path="url(#dca)"><g clip-path="url(#dcb)"><circle class="lit" cx="105.4" cy="139.2" r="44.8" fill="#F3EFFF" style="opacity: ${c.mid}"/></g></g></g></svg>`;
+  };
+  function moveDiscs(svg, c) {
+    svg.querySelector('.dg').style.transform = `scale(${c.s})`;
+    svg.querySelector('.tile').style.opacity = c.tile;
+    svg.querySelectorAll('.d').forEach((el, i) => { el.style.transform = `translate(${(130 + SPOT[i][0] * c.k).toFixed(1)}px, ${(125 + SPOT[i][1] * c.k).toFixed(1)}px)`; el.style.fillOpacity = c.lit[i]; });
+    svg.querySelectorAll('.o').forEach((el, i) => { el.style.transform = `translate(${(130 + SPOT[i][0] * c.k).toFixed(1)}px, ${(125 + SPOT[i][1] * c.k).toFixed(1)}px)`; el.style.opacity = c.lit[i] ? 0 : 1; });
+    const lit = svg.querySelector('.lit');
+    // The middle lights once the discs have nearly met.
+    lit.style.transitionDelay = c.mid ? '.45s' : '0s';
+    lit.style.opacity = c.mid;
+  }
+
+  const TERMS = '<p class="terms">By continuing you agree to the <a href="https://teloone.au/apps/muster/terms/" rel="noreferrer">terms</a>. <a href="https://teloone.au/apps/muster/privacy/" rel="noreferrer">Privacy</a></p>';
+  const tiles = (v, at) => `<span class="tiles" aria-hidden="true">${[0, 1, 2, 3].map(k => `<i${at && k === v.length ? ' class="at"' : ''}>${esc(v[k] || '')}</i>`).join('')}</span>`;
   const BAD = { none: 'No group has that code. Codes last a week.', many: "Too many tries. Wait an hour, or open the group's link.", net: "Can't reach Muster. Check your connection." };
-  const home = () => (steps[step()] || (saved.length ? steps.groups : steps.welcome))();
+  const field = (name, label, value, max, extra = '') => `<div class="big"><input type="text" name="${name}" maxlength="${max}" aria-label="${label}" value="${esc(value)}" required autocapitalize="words" autocorrect="off" spellcheck="false"${extra}></div>`;
 
-  const loading = () => `${bar()}<div class="lone"><p>Fetching the group.</p></div>`;
-  const gone = () => {
-    const [h, p] = G.why === 'none' ? ["That code doesn't lead to a group.", 'Codes last a week. Ask for a new one.']
-      : G.why === 'many' ? ['Too many tries.', "Wait an hour, or open the group's link."]
-      : ["This link doesn't lead to a group.", "Check it's the whole link, or ask whoever sent it."];
-    if (G.why === 'deleted') return `${bar()}<div class="lone"><h1>This group was deleted.</h1><a class="btn" href="/" data-nav data-swap>${saved.length ? 'Your groups' : 'Start a group'}</a></div>`;
-    return `${bar()}<div class="lone"><h1>${h}</h1><p>${p}</p><a class="btn" href="/" data-nav>Start a group</a></div>`;
-  };
-  const failed = () => `${bar()}<div class="lone"><h1>Can't reach Muster.</h1><p>Check your connection.</p><button class="btn" data-act="retry">Try again</button></div>`;
-
-  // Someone opened a group's link: what it is, who's in, and this weekend so far.
-  function join() {
-    const s = G.state, a = s.members.map(m => m.name), n = a.length;
-    const who = !n ? 'Nobody has joined yet. Be the first.'
-      : n === 1 ? `${a[0]} is in.` : n <= 3 ? `${a.slice(0, -1).join(', ')} and ${a[n - 1]} are in.` : `${a[0]}, ${a[1]} and ${n - 2} others are in.`;
-    const p = n ? peek(s) : null;
-    return `<div class="onb inv">
-      ${bar()}
-      <div><p class="kick">You're invited to</p><h1 class="ask">${esc(s.group.name)}</h1><p class="who">${esc(who)}</p></div>
-      ${p ? `<div class="wk" role="img" aria-label="This weekend so far. ${esc(p.say)}."><p class="wk-cap" aria-hidden="true">This weekend so far</p><div class="wk-grid" aria-hidden="true">${p.cols}</div><p class="wk-say${p.top ? '' : ' none'}" aria-hidden="true">${esc(p.say)}</p></div>` : ''}
-      <div class="end">
-        <form class="stack" data-form="join" autocomplete="off">
-          <input type="text" name="me" maxlength="24" value="${esc(ls.get('muster.name', ''))}" required placeholder="Your name" aria-label="Your name" autocapitalize="words" autocorrect="off" enterkeyhint="done">
-          <button class="btn wide">${ui.dup ? 'Join anyway' : 'Join'}</button>
-          ${ui.dup ? `<p class="hint">${esc(ui.dupName)} is already here. If that's you, tap your name below.</p>` : ''}
-        </form>
-        ${n ? `<div class="mine"><p>Already in it? Tap your name.</p><div class="names">${s.members.map(m => `<button class="btn ghost" data-act="claim" data-id="${m.id}">${esc(m.name)}</button>`).join('')}</div></div>` : ''}
-        ${agree()}
-      </div></div>`;
+  // Each screen: its words (body), its buttons (foot), whether Back shows, and which dash is lit.
+  function stageParts(k) {
+    const back = k !== 'f0' && k !== 'loading' && k !== 'gone' || (k === 'gone' && !!st().fd);
+    if (k === 'f0') return { back, dash: 0, tall: 1,
+      body: `<h1 class="xl">Muster</h1><p class="lead">Find the time that suits everyone</p>`,
+      foot: `<button class="cta" data-act="start">Start a group</button><button class="under" data-act="havecode">I have a code</button>${TERMS}` };
+    if (k === 'f1') return { back, dash: 1, tall: 1,
+      body: `<h1 class="ask">What should your<br>friends call you?</h1><form id="sf" data-form="name" autocomplete="off">${field('me', 'Your name', ls.get('muster.name', ''), 24, ' enterkeyhint="next"')}</form>`,
+      foot: `<button class="cta" form="sf">Next</button><span class="under-sp"></span>` };
+    if (k === 'f2') {
+      const g = made && saved.some(s => s.id === made.id) ? made : null;
+      return { back, dash: 2, tall: 1,
+        body: `<h1 class="ask">What is the group<br>called?</h1><form id="sf" data-form="group" autocomplete="off">${field('group', 'Group name', g ? g.state.group.name : '', 40, ' enterkeyhint="go"')}</form>`,
+        foot: `<button class="cta" form="sf">Start group</button><span class="under-sp"></span>` };
+    }
+    if (k === 'f3') {
+      const code = G.invite || '', fail = !code && (G.codeFail || (G.offline && !G.state.group.version));
+      return { back, dash: 3, tall: 1,
+        body: `<div class="kicked"><span class="kick">${esc(G.state.group.name)} is ready</span><h1 class="ask">Send your friends<br>this code</h1></div>
+          <div ${code ? `role="img" aria-label="The code is ${code.split('').join(' ')}"` : 'aria-busy="true"'} style="width:100%">${tiles(code)}</div>${fail ? `<p class="soft">Can't get a code right now.</p>` : ''}`,
+        foot: `${fail && G.state.group.version ? `<button class="cta" data-act="shareLink">Share link</button>` : `<button class="cta" data-act="shareCode"${code ? '' : ' disabled'}>Share code</button>`}<button class="under" data-act="notnow">Not now</button>` };
+    }
+    if (k === 'code') return { back, dash: 0,
+      body: `<h1 class="ask">Enter the group's code</h1><form id="sf" data-form="code" autocomplete="off" style="width:100%"><label class="code-in"><input type="text" name="code" aria-label="Group code, four letters" value="${esc(ui.code)}" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">${tiles(ui.code, true)}</label></form>${ui.bad ? `<p class="bad" role="alert">${BAD[ui.bad]}</p>` : ''}`,
+      foot: `<button class="cta" form="sf"${ui.code.length === 4 ? '' : ' disabled'}>Find group</button><span class="under-sp"></span>` };
+    if (k === 'join') {
+      const s = G.state, n = s.members.length;
+      return { back: !!st().fd || saved.length > 0, dash: 0,
+        body: `<div class="kicked"><span class="kick">You're invited to</span><h1 class="inv">${esc(s.group.name)}</h1></div>
+          <form id="sf" data-form="join" autocomplete="off" style="width:100%">${field('me', 'Your name', ls.get('muster.name', ''), 24, ' placeholder="Your name" enterkeyhint="done"')}</form>${n >= FULL ? '<p class="soft" role="status">This group is full.</p>' : ui.dup ? `<p class="soft" role="status">${esc(ui.dupName)} is already in this group.</p>` : ''}`,
+        foot: `<button class="cta" form="sf">${ui.dup ? 'Join anyway' : 'Join'}</button>${n ? `<button class="under" data-act="claim">I'm already in this group</button>` : '<span class="under-sp"></span>'}${TERMS}` };
+    }
+    if (k === 'loading') return { back, dash: 0, body: `<p class="lead" role="status">Finding the group</p>`, foot: '<span class="under-sp"></span>' };
+    if (k === 'failed') return { back: true, dash: 0,
+      body: `<h1 class="ask">Can't reach Muster</h1><p class="lead">Check your connection.</p>`,
+      foot: `<button class="cta" data-act="retry">Try again</button><span class="under-sp"></span>` };
+    // Gone: what went wrong in a line or two, and the way on.
+    const away = G.why === 'deleted' || G.why === 'removed';
+    const [h, p] = G.why === 'deleted' ? ['This group was deleted', '']
+      : G.why === 'removed' ? ["You're no longer in this group", '']
+      : G.why === 'none' ? ["That code doesn't lead to a group", 'Codes last a week. Ask for a new one.']
+      : G.why === 'many' ? ['Too many tries', "Wait an hour, or open the group's link."]
+      : ["This link doesn't lead to a group", "Check it's the whole link, or ask whoever sent it."];
+    return { back: !away, dash: 0,
+      body: `<h1 class="ask">${h}</h1>${p ? `<p class="lead">${p}</p>` : ''}`,
+      foot: `${away && saved.length ? `<button class="cta" data-act="home">Your groups</button>` : G.why === 'none' ? `<button class="cta" data-act="havecode">Try another code</button>` : `<button class="cta" data-act="start">Start a group</button>`}<span class="under-sp"></span>` };
   }
 
-  const openSlots = (w, now = new Date()) => L.SLOTS.map((_, i) => i).filter(i => !L.isPast(w, i, now));
+  let stageKey = '';
+  function drawStage(k) {
+    if (k === 'f3') wantCode(G);
+    const p = stageParts(k);
+    let root = app.querySelector('.stage');
+    const sig = k + p.back + p.dash + p.body + p.foot;
+    if (root && sig === drawn) return;
+    drawn = sig;
+    const first = !root, was = stageKey;
+    if (first) {
+      app.innerHTML = `<div class="screen stage"><header class="st-top"><button data-act="back" aria-label="Back">${LEFT}</button><span class="dashes" aria-hidden="true"><i></i><i></i><i></i></span><span class="st-sp"></span></header>
+        <section class="st-mid">${discSvg(DISCS[k])}<div class="st-body"></div></section><div class="st-foot"></div></div>`;
+      root = app.querySelector('.stage');
+    } else moveDiscs(root.querySelector('.discs'), DISCS[k]);
+    stageKey = k;
+    // Back, and the three dashes for the steps of starting a group.
+    const b = root.querySelector('[data-act="back"]');
+    b.classList.toggle('hide', !p.back); b.tabIndex = p.back ? 0 : -1; b.setAttribute('aria-hidden', String(!p.back));
+    const dashes = root.querySelector('.dashes');
+    dashes.style.opacity = p.dash ? 1 : 0;
+    [...dashes.children].forEach((el, i) => { el.className = i + 1 === p.dash ? 'on' : i + 1 < p.dash ? 'done' : ''; });
+    const box = root.querySelector('.st-body'), foot = root.querySelector('.st-foot');
+    box.classList.toggle('tall', !!p.tall);
+    const old = box.querySelector('.b:not(.out)');
+    const next = document.createElement('div');
+    next.className = 'b'; next.innerHTML = p.body;
+    if (old && was === k) {
+      // The same screen with news: what's typed and where the cursor is stay.
+      const typed = {}, at = document.activeElement, focused = at && old.contains(at) && at.name;
+      old.querySelectorAll('input').forEach(el => { typed[el.name] = el.value; });
+      old.replaceWith(next);
+      next.querySelectorAll('input').forEach(el => { if (el.name in typed) el.value = typed[el.name]; if (el.name === focused) el.focus({ preventScroll: true }); });
+    } else if (old && moving()) {
+      // Another screen: the words slide out one way and in from the other.
+      const dir = (ORDER[k] ?? 0) >= (ORDER[was] ?? 0) ? 1 : -1;
+      old.classList.add('out'); old.inert = true;
+      old.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+      box.appendChild(next);
+      const glide = 'cubic-bezier(.2,.8,.2,1)';
+      old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, easing: 'ease', fill: 'forwards' });
+      old.animate([{ transform: 'none' }, { transform: `translateX(${-40 * dir}px)` }], { duration: 550, easing: glide, fill: 'forwards' }).finished.then(() => old.remove(), () => old.remove());
+      next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, delay: 80, easing: 'ease', fill: 'backwards' });
+      next.animate([{ transform: `translateX(${40 * dir}px)` }, { transform: 'none' }], { duration: 550, easing: glide });
+    } else {
+      if (old) old.remove();
+      box.querySelectorAll('.b.out').forEach(el => el.remove());
+      box.appendChild(next);
+    }
+    if (foot.innerHTML !== p.foot) {
+      const key = focusKey(document.activeElement);
+      foot.innerHTML = p.foot;
+      if (was === k) refocus(foot, key);
+    }
+    if (first) {
+      const svg = root.querySelector('.discs');
+      svg.classList.add('still'); svg.getBoundingClientRect(); svg.classList.remove('still');
+      arrive([box, foot]);
+    }
+    // A question that wants typing has the cursor as it arrives (not on a link opened from outside).
+    if (!first && was !== k && /^(f1|f2|code)$/.test(k)) { const el = next.querySelector('input'); if (el) el.focus({ preventScroll: true }); }
+  }
+
+  // The code for a group just started: asked for once the server has the group.
+  function wantCode(g) {
+    if (!g || g.invite || g.asking || !g.state || !g.state.group.version) return;
+    g.asking = true;
+    fetch(`${API}/api/g/${g.id}/code`, { method: 'POST' }).then(res => res.ok ? res.json() : null).catch(() => null).then(got => {
+      g.asking = false;
+      if (got && got.code) g.invite = got.code; else g.codeFail = true;
+      if (g === G) { render(); renderSheet(true); }
+    });
+  }
+
+  // ---- Home: the group ----
+
+  const people = n => `${n} ${n === 1 ? 'person' : 'people'}`;
+  // A week in a few words, for the group's list: "Thursday, everyone's free".
+  function weekWords(s, now) {
+    const sum = L.summary(s, L.weekKey(now), now);
+    if (sum.kind === 'alone') return 'Just you';
+    const lead = people(sum.n) + '. ';
+    if (sum.kind === 'best') return `${lead}${sum.d === L.todayIn(L.weekKey(now), now) ? 'Tonight' : L.DAYS[sum.d]}, <em>${L.freeSay(sum.f, sum.n)}</em>`;
+    if (sum.kind === 'none') return lead + 'No answers yet';
+    if (sum.kind === 'nobody') return lead + 'No free night yet';
+    return lead.slice(0, -2);
+  }
+  function weekPill(w, act) {
+    const now = new Date(), n = L.weeksApart(L.weekKey(now), w);
+    const prev = n > 0 ? `<button class="arr" data-act="${act}" data-dir="-1" aria-label="Week before">${LEFT20}</button>` : `<span class="arr off" aria-hidden="true">${LEFT20}</span>`;
+    const next = n < AHEAD ? `<button class="arr" data-act="${act}" data-dir="1" aria-label="Week after">${RIGHT20}</button>` : `<span class="arr off" aria-hidden="true">${RIGHT20}</span>`;
+    return `<div class="wk"><div class="wk-pill" role="group" aria-label="Week">${prev}<span class="lbl" aria-live="polite">${L.weekLabel(w, now)}</span>${next}</div></div>`;
+  }
+  // The best night as large type, with how many can come under it in green.
+  function bestBlock(sum, w, now) {
+    const ti = L.todayIn(w, now);
+    if (sum.kind === 'best') return `<p class="best"><b>${sum.d === ti ? 'Tonight' : L.DAYS[sum.d]}</b><span>${upper(L.freeSay(sum.f, sum.n))}</span></p>`;
+    const [big, small] = sum.kind === 'alone' ? ['Just you', 'Nobody else has joined yet']
+      : sum.kind === 'none' ? ['No answers yet', '']
+      : sum.kind === 'nobody' ? ['No free night yet', `${sum.said} of ${sum.n} have answered`]
+      : ['This week is over', ''];
+    return `<p class="best"><b class="words">${big}</b>${small ? `<span class="quiet">${small}</span>` : ''}</p>`;
+  }
+  const byName = (a, b) => a.name.localeCompare(b.name, 'en-AU', { sensitivity: 'base' });
+  const heatStyle = (f, n) => { const h = L.heat(f, n); return f ? `background: rgba(79, 209, 140, ${h.a}); color: ${h.dark ? 'var(--on-accent)' : 'var(--ink)'}` : 'background: var(--idle)'; };
+  function countsRow(s, w, now, act, picked, gone) {
+    const c = L.counts(s, w), n = s.members.length;
+    return `<div class="row7">${c.map((f, i) => `<button class="c7 cnt" data-act="${act}" data-d="${i}" aria-pressed="${picked === i}" aria-label="${L.DAYS[i]}, ${f} free"${gone && L.isGone(w, i, now) ? ' disabled' : ''}><i style="${heatStyle(f, n)}" data-k="c${i}" data-sig="${f}">${f || ''}</i></button>`).join('')}</div>`;
+  }
+  const letters = (w, now) => { const ti = L.todayIn(w, now); return `<div class="row7 letters" aria-hidden="true">${L.DAYS.map((d, i) => `<span${i === ti ? ' class="now"' : ''}>${d[0]}</span>`).join('')}</div>`; };
+
+  function ticket(p) {
+    const s = G.state, d = L.parse(p.day), r = L.replies(s, p), mine = (p.rsvp || {})[G.me];
+    const tag = mine === 'in' ? `<span class="tag in">You're going</span>` : mine === 'maybe' ? `<span class="tag maybe">Maybe</span>` : '';
+    return `<button class="ticket" data-act="plan" data-p="${p.id}" aria-label="${esc(p.text)}, ${L.planWhen(p)}, ${r.in.length} going${mine === 'in' ? ". You're going" : mine === 'maybe' ? '. You said maybe' : ''}">
+      <span class="stub" aria-hidden="true"><small>${L.SHORT[L.dayOf(p.day)].toUpperCase()}</small><b>${d.getDate()}</b><small>${L.MON[d.getMonth()].toUpperCase()}</small></span>
+      <span class="tear" aria-hidden="true"></span><span class="notch t" aria-hidden="true"></span><span class="notch b" aria-hidden="true"></span>
+      <span class="tk" aria-hidden="true"><span class="tk-t">${esc(p.text)}</span><span class="tk-s">${L.clock(p.mins)}, ${r.in.length} going</span>${tag}</span></button>`;
+  }
 
   function board() {
-    const s = G.state, now = new Date();
-    const list = L.weeks(now, WEEKS).filter(w => openSlots(w, now).length), at = list.includes(ui.week) ? ui.week : list[0];
-    const events = s.plans.filter(p => !L.isPast(p.w, L.planSlots(p).at(-1), now)).sort((a, b) => (a.w < b.w ? -1 : a.w > b.w ? 1 : a.i - b.i));
-    return `
-      <header class="top">
-        <div class="top-left"><a class="icon-btn" href="/" data-nav aria-label="All your groups">${BACK}</a><div class="top-title"><h1 class="mark">${esc(s.group.name)}</h1><p class="mark-n">${s.members.length} ${s.members.length === 1 ? 'person' : 'people'}</p></div></div>
-        <div class="top-right"><button class="icon-btn" data-act="invite" aria-label="Invite">${SHARE}</button><button class="icon-btn" data-act="menu" aria-label="More" aria-haspopup="menu" aria-expanded="${!!ui.menu}">${DOTS}</button></div>
-        ${ui.menu ? `<div class="scrim" data-act="menu"></div><div class="menu" role="menu"><button class="menu-row" role="menuitem" data-act="settings">${GEAR}<span>You and the group</span></button><button class="menu-row" role="menuitem" data-act="about">${INFO}<span>About</span></button></div>` : ''}
+    const s = G.state, now = new Date(), w = ui.week, n = s.members.length;
+    const sum = L.summary(s, w, now), e = L.eves(s, G.me, w), sel = ui.sel;
+    const free = sel >= 0 ? L.freeOn(s, w, sel) : [];
+    const chips = [...free.filter(m => m.id !== G.me).sort(byName), ...free.filter(m => m.id === G.me)];
+    const who = sel < 0 ? '' : `<div class="who" aria-live="polite">${chips.length ? `<span class="who-cap">Free on ${L.DAYS[sel]}</span><ul class="chips" style="margin:0;padding:0;list-style:none">${chips.map(m => `<li class="chip"><span>${m.id === G.me ? 'You' : esc(m.name)}</span></li>`).join('')}</ul>` : `<span class="who-cap">Nobody's free on ${L.DAYS[sel]}</span>`}</div>`;
+    const plans = L.plansIn(s, w, now);
+    const sub = G.offline ? `<span class="g-sub off">${G.queue.length ? 'Offline. Changes will send later' : 'Offline'}</span>` : `<span class="g-sub">${people(n)}</span>`;
+    const main = n < 2 ? `<button class="cta" data-act="invite">Invite friends</button>`
+      : sel >= 0 && !L.isGone(w, sel, now) ? `<button class="cta" data-act="newplan" data-d="${sel}">Plan ${L.DAYS[sel]}</button>`
+      : `<button class="cta" data-act="newplan">Make a plan</button>`;
+    return `<div class="screen board">
+      <header class="bhead">
+        <button class="gsw" data-act="groups" aria-label="${esc(s.group.name)}, ${people(n)}. Your groups">${icon(40)}<span class="g-txt"><span class="g-name"><span class="cut">${esc(s.group.name)}</span>${DOWN}</span>${sub}</span></button>
+        <button class="round" data-act="invite" aria-label="Invite">${SHARE}</button>
+        <button class="round" data-act="group" aria-label="Group">${TUNE}</button>
       </header>
-      ${G.offline ? `<p class="status">Can't reach Muster. Your changes will send when you're back online.</p>` : ''}
-      ${strip(list, at, now)}
-      ${at ? days(at, now) : ''}
-      <section class="section">
-        <div class="sec-head"><h2>Events</h2><button class="link" data-act="event">New event</button></div>
-        ${events.length ? `<div class="events">${events.map(event).join('')}</div>` : `<p class="empty">No events yet.</p>`}
-      </section>`;
+      ${weekPill(w, 'wk')}
+      <main class="grow-1">
+        ${bestBlock(sum, w, now)}
+        <section class="card weekcard" aria-label="The week">
+          <h2 class="cap">Who's free</h2>
+          ${letters(w, now)}
+          ${countsRow(s, w, now, 'sel', sel, false)}
+          ${who}
+          <span class="rule" aria-hidden="true"></span>
+          <h2 style="margin:0"><button class="cap" data-act="evenings">Your evenings</button></h2>
+          <div class="row7" role="group" aria-label="Your evenings">${L.DAYS.map((d, i) => `<button class="c7 mine${e[i] === 'f' ? ' on' : ''}" data-act="eve" data-d="${i}" aria-pressed="${e[i] === 'f'}" aria-label="${d} evening, you're free"${L.isGone(w, i, now) ? ' disabled' : ''}><i data-k="m${i}" data-sig="${e[i]}">${TICK}</i></button>`).join('')}</div>
+        </section>
+        ${plans.map(ticket).join('')}
+      </main>
+      <div class="dock">${main}</div>
+    </div>`;
+  }
+  function drawBoard() {
+    const html = board();
+    if (html === drawn && app.querySelector('.board')) return;
+    const fresh = !app.querySelector('.board') || stageKey !== 'board:' + G.id;
+    const before = new Map([...app.querySelectorAll('[data-k]')].map(el => [el.dataset.k, el.dataset.sig]));
+    const key = focusKey(document.activeElement);
+    drawn = html; stageKey = 'board:' + G.id;
+    app.innerHTML = html;
+    if (fresh) arrive([...app.querySelector('.board').children]);
+    else { nudge(before); refocus(app, key); }
   }
 
-  // Where the knob sits: 0, 1 or 2, or '-' before you've answered.
-  const pos = (list, v) => { const k = list.findIndex(a => a[0] === v); return k < 0 ? '-' : k; };
-  // The group's answers as a strip of blocks, one a person up to twelve.
-  function pips(r, n, k) {
-    const gap = n > 12 ? 0 : .22, parts = [['f', r.f.length], ['m', r.m.length], ['b', r.b.length], ['', r['-'].length]];
-    let x = 0, out = '';
-    for (const [c, q] of parts) for (let j = 0; j < q; j++, x++) out += `<rect class="${c}" x="${x}" width="${1 - gap}" ${c === 'm' ? 'y=".5" height=".5"' : 'height="1"'}/>`; // a maybe is half as tall, so it isn't told by colour alone
-    return `<svg class="pips" data-k="p:${k}" data-fx="pop" data-sig="${parts.map(p => p[1]).join('.')}" viewBox="0 0 ${n - gap} 1" width="${Math.min(n * 11 - 2, 72)}" height="6" preserveAspectRatio="none" aria-hidden="true">${out}</svg>`;
-  }
+  // ---- Pages and sheets over home ----
 
-  // Everyone by name, each drawn the way they answered, you first in your lot.
-  // lots: [class, said aloud, members]. A big group folds away past twelve.
-  const CAP = 12;
-  function roster(key, lots, note) {
-    const all = lots.flatMap(g => [...g[2]].sort((a, b) => (b.id === G.me) - (a.id === G.me)).map(m => [g[0], g[1], m]));
-    const open = !!ui.open['r:' + key], show = open || all.length <= CAP ? all : all.slice(0, CAP - 1);
-    return `<ul class="roster">${show.map(([c, said, m]) => {
-      const nt = note ? note(m, c) : '';
-      return `<li class="${c}${m.id === G.me ? ' me' : ''}" data-k="c:${key}:${m.id}" data-sig="${c}/${nt}"><span class="vh">${said}: </span><span class="nm">${m.id === G.me ? 'You' : esc(m.name)}</span>${nt ? `<small>${nt}</small>` : ''}</li>`;
-    }).join('')}${all.length > CAP ? `<li class="more"><button data-act="all" data-key="${key}" aria-expanded="${open}">${open ? 'Less' : `+${all.length - show.length}`}</button></li>` : ''}</ul>`;
-  }
+  const top = () => ui.stack[ui.stack.length - 1];
+  const SHEETS = new Set(['groups', 'claim', 'me']);
+  const pageHead = (t, shut, right = '') => `<header class="phead${t === 'About' ? ' about' : ''}"><button class="round" data-act="close" aria-label="${shut ? 'Close' : 'Back'}">${shut ? SHUT : LEFT}</button><h2 id="sh-t">${t}</h2>${right}</header>`;
+  const planOf = id => ((G && G.state && G.state.plans2) || []).find(p => p.id === id);
 
-  // A day's rows: its day and its night, those still to come, with your answer beside each.
-  // The card names the day, so a row says only Day or Night (in full for a screen reader).
-  function slotRows(w, now, list) {
-    const s = G.state, n = s.members.length, top = L.best(s, [w], now)[0];
-    return list.map(i => {
-      const r = L.roll(s, w, i), mine = L.answer(s, G.me, w, i), open = !!ui.open[w + ':' + i], k = w + ':' + i;
-      const all = n > 1 && r.f.length === n;
-      const count = all ? `<span class="slot-n all"><span class="live"></span><span>Everyone's free</span></span>`
-        : `<span class="slot-n">${pips(r, n, k)}<span><b data-k="n:${k}" data-fx="tick" data-sig="${r.f.length}">${r.f.length}</b> free<span class="vh"> of ${n}${r.m.length ? `, ${r.m.length} maybe` : ''}</span></span></span>`;
-      const who = open ? `<div class="who-box" data-k="w:${k}">${roster(k, [['in', 'Free', r.f], ['maybe', 'Maybe', r.m], ['out', 'Busy', r.b], ['none', 'No answer', r['-']]])}<button class="link" data-act="event" data-w="${w}" data-i="${i}">New event on ${L.slotName(i)}</button></div>` : '';
-      return `<div class="slot">
-        <button class="slot-info" data-act="who" data-w="${w}" data-i="${i}" aria-expanded="${open}"><span class="slot-name"><span class="vh">${L.slotName(i)}</span><span aria-hidden="true">${L.SLOTS[i].part[0].toUpperCase() + L.SLOTS[i].part.slice(1)}</span>${DOWN}${!all && top && top.i === i ? `<span class="top-slot">Best</span>` : ''}</span>${count}</button>
-        <div class="slide" data-pos="${pos(ANSWERS, mine.v)}" role="group" aria-label="${L.slotWhen(w, i)}, your answer"><span class="knob"></span>${ANSWERS.map(a => `<button data-act="mark" data-w="${w}" data-i="${i}" data-v="${a[0]}" aria-pressed="${mine.v === a[0]}">${a[1]}</button>`).join('')}</div>
-        ${who}
-      </div>`;
+  function groupsSheet() {
+    const now = new Date();
+    const rows = saved.map(g => {
+      const c = ls.get('muster.g.' + g.id, null), s = c && c.state;
+      const line = s && s.members ? weekWords({ eves: {}, plans2: [], ...s }, now) : '';
+      const cur = G && g.id === G.id;
+      return `<button class="grow${cur ? ' cur' : ''}" data-act="open" data-id="${g.id}"${cur ? ' aria-current="true"' : ''}><b>${esc(g.name || 'Group')}</b>${line ? `<span>${line}</span>` : ''}</button>`;
     }).join('');
+    return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">Your groups</h2>
+      <nav class="groups" aria-label="Your groups">${rows}</nav>
+      <div class="pair"><button class="btn go" data-act="newgroup">Start a group</button><button class="btn" data-act="newcode">I have a code</button></div>
+      <button class="link" data-act="about">About Muster</button>`;
   }
-  // What a weekend comes to, in a few words.
-  const suits = (top, n) => (top ? (top.all ? `${L.slotName(top.i)} suits everyone` : `${L.slotName(top.i)} suits ${top.f} of ${n}`) : 'No time that suits yet');
-  const monthOf = d => d.toLocaleDateString('en-AU', { month: 'long' });
-  // The weekends as a strip of tiles, one open at a time: the month over the dates (the
-  // first day's month, when a weekend runs into the next). A dot says you still have a
-  // night or day of it to answer.
-  function strip(list, at, now) {
-    const s = G.state, mine = !!L.member(s, G.me), first = L.weekKey(now);
-    return `<div class="strip" role="tablist" aria-label="Weekends">${list.map(w => {
-      const a = L.slotDate(w, 0), b = L.slotDate(w, 4), on = w === at;
-      const owed = mine ? openSlots(w, now).filter(i => L.answer(s, G.me, w, i).v === '-').length : 0;
-      const two = a.getMonth() !== b.getMonth();
-      const said = `${L.relLabel(w, now)}, ${a.getDate()}${two ? ' ' + monthOf(a) : ''} to ${b.getDate()} ${monthOf(b)}${owed ? `, ${owed} to answer` : ''}`;
-      return `<button class="tile${w === first ? ' now' : ''}" role="tab" id="tab-${w}" data-act="week" data-w="${w}" aria-selected="${on}" aria-controls="days" tabindex="${on ? 0 : -1}" aria-label="${said}"><span class="tile-m${two ? ' two' : ''}">${L.MONTHS[a.getMonth()]}${two ? '–' + L.MONTHS[b.getMonth()] : ''}</span><span class="tile-d">${a.getDate()}–${b.getDate()}</span>${owed ? '<span class="owed"></span>' : ''}</button>`;
-    }).join('')}</div>`;
+  function claimSheet() {
+    const list = [...G.state.members].sort(byName);
+    return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">Which one are you?</h2>
+      <div class="groups">${list.map(m => `<button class="grow name" data-act="pick" data-id="${m.id}"><b>${esc(m.name)}</b></button>`).join('')}</div>`;
   }
-  // The open weekend: its name and dates, then a card for each day that has a night or day left.
-  function days(w, now) {
-    const left = openSlots(w, now), cards = [0, 1, 2].map(add => {
-      const mine = left.filter(i => L.SLOTS[i].add === add);
-      if (!mine.length) return '';
-      return `<div class="card day"><h3 class="day-name">${L.SLOTS[mine[0]].full} ${L.slotDate(w, mine[0]).getDate()}</h3>${slotRows(w, now, mine)}</div>`;
-    }).join('');
-    return `<section class="days" id="days" role="tabpanel" aria-labelledby="tab-${w}" data-k="s:days">
-      <div class="wk-head"><h2>${L.relLabel(w, now)}</h2><span>${L.rangeLabel(w)}</span></div>
-      ${cards}
-    </section>`;
+  function meSheet() {
+    const me = L.member(G.state, G.me);
+    return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">Your name</h2>
+      <form id="mef" data-form="me" autocomplete="off">${field('name', 'Your name', me ? me.name : '', 24, ' enterkeyhint="done"')}</form>
+      <button class="cta" form="mef">Save</button>`;
   }
-
-  function event(p) {
-    const s = G.state, by = L.member(s, p.by), mine = p.rsvp[G.me] || '', now = new Date();
-    const all = L.planSlots(p), oneDay = new Set(all.map(i => L.SLOTS[i].day)).size === 1;
-    // Someone who can only make part of it has the part beside their name.
-    const some = (m, c) => { const got = L.planPart(p, m.id); return c !== 'out' && c !== 'none' && got.length < all.length ? L.slotsName(got, oneDay) : ''; };
-    const groups = REPLIES.map(r => [r[0], r[1], s.members.filter(m => p.rsvp[m.id] === r[0])]);
-    const sure = ui.confirm === 'scrap:' + p.id;
-    const got = L.planPart(p, G.me);
-    const part = all.length > 1 && (mine === 'in' || mine === 'maybe') ? `<div class="ev-part"><span>You can make</span><div class="seg${all.length > 2 ? ' five' : ''}" role="group" aria-label="The parts you can make">${all.map(i => `<button data-act="part" data-p="${p.id}" data-i="${i}" aria-pressed="${got.includes(i)}">${oneDay ? L.SLOTS[i].part[0].toUpperCase() + L.SLOTS[i].part.slice(1) : all.length > 2 ? `${L.SLOTS[i].day}<br>${L.SLOTS[i].part}` : L.slotName(i)}</button>`).join('')}</div></div>` : '';
-    const a = L.slotDate(p.w, all[0]), b = L.slotDate(p.w, all[all.length - 1]), span = a.getTime() !== b.getTime();
-    const month = d => d.toLocaleDateString('en-AU', { month: 'short' });
-    const date = `<div class="ev-date${span ? ' wide' : ''}${L.key(a) === L.key(now) ? ' now' : ''}" aria-hidden="true"><b>${a.getDate()}${span ? `–${b.getDate()}` : ''}</b><span>${month(a) === month(b) ? '' : month(a) + '–'}${month(b)}</span></div>`;
-    // The foot of the card: the calendar on the left once you're coming, and
-    // on the right, for whoever called it, taking the event down.
-    const foot = (mine === 'in' || mine === 'maybe' ? `<button class="link quiet" data-act="cal" data-p="${p.id}">Add to calendar</button>` : '')
-      + (p.by === G.me || !by ? `<button class="link quiet ev-del${sure ? ' danger' : ''}" data-act="scrap" data-p="${p.id}">${sure ? 'Delete event?' : 'Delete event'}</button>` : '');
-    return `<article class="card ev" data-k="e:${p.id}">
-      <div class="ev-top">${date}
-        <div><div class="ev-title">${esc(p.text)}</div><div class="ev-when"><span class="vh">${L.planWhen(p)}. </span><span aria-hidden="true">${L.slotsName(all)}</span>${by ? ` · by ${by.id === G.me ? 'you' : esc(by.name)}` : ''}</div></div>
-      </div>
-      <div class="ev-tear"></div>
-      <div class="slide" data-pos="${pos(REPLIES, mine)}" role="group" aria-label="Your answer"><span class="knob"></span>${groups.map(g => `<button data-act="rsvp" data-p="${p.id}" data-v="${g[0]}" aria-pressed="${mine === g[0]}">${g[1]}${g[2].length ? `<small>${g[2].length}</small>` : ''}</button>`).join('')}</div>
-      ${part}
-      ${roster(p.id, [...groups, ['none', 'No answer', s.members.filter(m => !p.rsvp[m.id])]], some)}
-      ${foot ? `<div class="ev-foot">${foot}</div>` : ''}
-    </article>`;
-  }
-
-  function renderSheet(quiet) {
-    const sh = ui.sheet;
-    if (!sh || view !== 'board' && sh.kind !== 'about') { closePick(); sheetRoot.innerHTML = ''; sheetDrawn = ''; document.body.style.overflow = ''; return; }
-    const html = sh.kind === 'about' ? aboutSheet() : sh.kind === 'event' ? eventSheet(sh) : sh.kind === 'invite' ? inviteSheet(sh) : settingsSheet();
-    if (quiet && html === sheetDrawn) return;
-    // A list open over the sheet is put away before the sheet is drawn again.
-    closePick();
-    sheetDrawn = html;
-    const y = sheetRoot.querySelector('.sheet') ? sheetRoot.querySelector('.sheet').scrollTop : 0;
-    // Whatever is half typed survives the redraw, and so does the cursor.
-    const fieldKey = el => el.form ? el.form.dataset.form + '/' + el.name : '';
-    const typed = {}, at = document.activeElement;
-    sheetRoot.querySelectorAll('form[data-form] input[type=text]').forEach(el => { if (el.value !== el.defaultValue) typed[fieldKey(el)] = el.value; });
-    const focused = at && at.matches && at.matches('input[type=text]') && sheetRoot.contains(at) ? fieldKey(at) : '';
-    const inside = !!at && sheetRoot.contains(at), up = sheetRoot.firstChild ? '' : ' rise';
-    sheetRoot.innerHTML = `<div class="backdrop${up}" data-act="close"></div><div class="sheet${up}${sh.kind === 'about' ? ' page about' : sh.kind === 'settings' ? ' page' : ''}" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1">${html}</div>`;
-    document.body.style.overflow = 'hidden';
-    sheetRoot.querySelectorAll('form[data-form] input[type=text]').forEach(el => {
-      const k = fieldKey(el);
-      if (k in typed) el.value = typed[k];
-      if (k === focused) el.focus({ preventScroll: true });
-    });
-    sheetRoot.querySelector('.sheet').scrollTop = y;
-    if (quiet && inside && !focused) sheetRoot.querySelector('.sheet').focus({ preventScroll: true });
-  }
-  // Opening a sheet never puts the cursor in a field, so the keyboard stays down.
-  function openSheet(sh) {
-    ui.sheet = sh; renderSheet(); sheetRoot.querySelector('.sheet').focus({ preventScroll: true });
-    if (!(history.state && history.state.sheet)) history.pushState({ sheet: 1 }, '');
-  }
-  function closeSheet() { ui.sheet = null; ui.confirm = null; renderSheet(); if (history.state && history.state.sheet) history.back(); }
-  const sheetHead = (t, shut = 'Done') => `<div class="sheet-head"><h2 id="sheet-title">${t}</h2><button class="icon-btn" data-act="close" aria-label="${shut}">${SHUT}</button></div>`;
-  // A sheet that is a page of its own has a round Back with its name beside it.
-  const pageHead = t => `<div class="sheet-head back"><button class="icon-btn" data-act="close" aria-label="Back">${BACK}</button><h2 id="sheet-title">${t}</h2></div>`;
 
   // The group's code, large enough to read out across a room.
-  function inviteSheet(sh) {
-    if (sh.fail) return `${sheetHead('Invite')}
-      <div class="sheet-body"><p class="hint">Can't get a code right now.</p><button class="btn wide" data-act="shareLink">Share link</button></div>`;
-    return `${sheetHead('Invite')}
-      <div class="sheet-body">
-        <div ${sh.code ? `role="img" aria-label="Join code ${sh.code.split('').join(' ')}"` : 'aria-busy="true"'}>${cells(sh.code || '').replace(' class="at"', '')}</div>
-        <button class="btn wide" data-act="shareCode"${sh.code ? '' : ' disabled'}>Share code</button>
-        <div class="invite-foot"><button class="link quiet" data-act="shareLink">Share the link instead</button></div>
-      </div>`;
+  function invitePage(sh) {
+    const code = sh.code || '';
+    return `<div class="screen stage">
+      <header class="st-top"><button data-act="close" aria-label="Back">${LEFT}</button><span></span><span class="st-sp"></span></header>
+      <section class="st-mid">${discSvg(DISCS.join)}<div class="st-body"><div class="b">
+        <div class="kicked"><span class="kick">${esc(G.state.group.name)}</span><h1 class="ask" id="sh-t">Send your friends<br>this code</h1></div>
+        <div ${code ? `role="img" aria-label="The code is ${code.split('').join(' ')}"` : 'aria-busy="true"'} style="width:100%">${tiles(code)}</div>${sh.fail ? `<p class="soft">Can't get a code right now.</p>` : ''}
+      </div></div></section>
+      <div class="st-foot">${sh.fail ? `<button class="cta" data-act="shareLink">Share link</button>` : `<button class="cta" data-act="shareCode"${code ? '' : ' disabled'}>Share code</button>`}<span class="under-sp"></span></div>
+    </div>`;
+  }
+
+  function planPage(sh) {
+    const s = G.state, p = planOf(sh.id), r = L.replies(s, p), mine = (p.rsvp || {})[G.me] || '', by = L.member(s, p.by);
+    const mayEdit = p.by === G.me || !by, late = p.late || {}, now = new Date();
+    const from = by ? `From ${by.id === G.me ? 'you' : esc(by.name)}` : '';
+    const note = p.note ? esc(p.note) + (/[.!?]$/.test(p.note) ? ' ' : '. ') : '';
+    const col = (v, label) => {
+      const list = [...r[v].filter(m => m.id === G.me), ...r[v].filter(m => m.id !== G.me)];
+      return `<ul aria-label="${label}">${list.map(m => `<li class="nm${m.id === G.me ? ' me' : ''}"><span>${m.id === G.me ? 'You' : esc(m.name)}</span>${late[m.id] ? `<small>${L.clock(late[m.id], true)}</small>` : ''}</li>`).join('')}</ul>`;
+    };
+    const ans = (v, word) => `<button class="${v}" data-act="rsvp" data-v="${v}" aria-pressed="${mine === v}" aria-label="${word}, ${r[v].length}"><b>${r[v].length}</b><span>${word}</span></button>`;
+    const times = L.lateTimes(p.mins), past = p.day < L.today(now);
+    let lateBit = '';
+    if (mine === 'in' && times.length && !past) {
+      lateBit = sh.picking ? `<h3>When will you get there?</h3><div class="times">${times.map(t => `<button data-act="late" data-v="${t}">${L.clock(t, true)}</button>`).join('')}</div><button class="textbtn" data-act="ontime">I'll be on time</button>`
+        : late[G.me] ? `<p>You'll get there at ${L.clock(late[G.me], true)} <button class="textbtn" data-act="latepick">Change</button></p>`
+        : `<button class="textbtn" data-act="latepick">Running late?</button>`;
+    }
+    return `<div class="screen">
+      ${pageHead('Plan', false, mayEdit ? `<button class="round" data-act="edit" aria-label="Edit plan">${PEN}</button>` : '')}
+      <div class="grow-1" style="gap:14px">
+        <div class="p-top">
+          <p class="p-when">${L.planWhen(p)}</p>
+          <h1 class="p-title">${esc(p.text)}</h1>
+          ${p.place ? `<p class="p-place">${esc(p.place)}</p><a class="pill-link" href="${MAPS}${encodeURIComponent(p.place)}" target="_blank" rel="noreferrer">Open in Maps</a>` : ''}
+          ${note || from ? `<p class="p-note">${note}${from}</p>` : ''}
+        </div>
+        <section class="card answers" aria-label="Who's coming">
+          <div class="ans" role="group" aria-label="Are you going?">${ans('in', 'Going')}${ans('maybe', 'Maybe')}${ans('out', "Can't")}</div>
+          <div class="cols">${col('in', 'Going')}${col('maybe', 'Maybe')}${col('out', "Can't")}</div>
+        </section>
+        <div class="late">${lateBit}</div>
+      </div>
+      <div class="dock"><button class="cta plain" data-act="cal">Add to calendar</button></div>
+    </div>`;
+  }
+
+  function newPage(sh) {
+    const s = G.state, now = new Date(), c = L.counts(s, sh.w), n = s.members.length, f = c[sh.d];
+    const min = Math.min(480, sh.start), max = 1410;
+    return `<div class="screen">
+      ${pageHead(sh.id ? 'Edit plan' : 'New plan', true)}
+      <form id="pf" data-form="plan" class="grow-1" autocomplete="off">
+        <div style="padding:10px 0 14px">${`<div class="big mid"><input type="text" name="text" maxlength="80" aria-label="What's on" placeholder="What's on?" value="${esc(sh.text || '')}" autocapitalize="sentences" enterkeyhint="done"></div>`}</div>
+        <section class="card daycard" aria-label="Which evening">
+          ${letters(sh.w, now)}
+          ${countsRow(s, sh.w, now, 'pday', sh.d, true)}
+          <p class="dayline" aria-live="polite">${L.DAYS[sh.d]}, <span class="${n > 1 && f === n ? 'all' : ''}">${L.freeSay(f, n)}</span></p>
+        </section>
+        <section class="card timecard" aria-label="What time">
+          <button type="button" class="step" data-act="time" data-v="-30" aria-label="Half an hour earlier"${sh.mins <= min ? ' disabled' : ''}>${MINUS}</button>
+          <span class="tval" aria-live="polite">${L.clock(sh.mins)}</span>
+          <button type="button" class="step" data-act="time" data-v="30" aria-label="Half an hour later"${sh.mins >= max ? ' disabled' : ''}>${PLUS}</button>
+        </section>
+        <section class="card details" aria-label="Details">
+          <label><span>Where</span><input type="text" name="place" maxlength="80" placeholder="Add a place" value="${esc(sh.place || '')}" autocapitalize="sentences" enterkeyhint="next"></label>
+          <span class="tear-h" aria-hidden="true"></span><span class="side l" aria-hidden="true"></span><span class="side r" aria-hidden="true"></span>
+          <label><span>Note</span><input type="text" name="note" maxlength="140" placeholder="Anything to know" value="${esc(sh.note || '')}" autocapitalize="sentences" enterkeyhint="done"></label>
+        </section>
+        ${sh.id ? `<button type="button" class="scrap${ui.confirm === 'scrap:' + sh.id ? ' armed' : ''}" data-act="scrap">${ui.confirm === 'scrap:' + sh.id ? 'Tap again to delete' : 'Delete plan'}</button>` : ''}
+      </form>
+      <div class="dock"><button class="cta" form="pf">${sh.id ? 'Save plan' : 'Post plan'}</button></div>
+    </div>`;
+  }
+
+  // A person: a disc with their initial, ringed by seven arcs for this week's evenings,
+  // Monday at the top and on round clockwise, green where they're free.
+  function ring(e, me, initial) {
+    const arc = i => {
+      const a0 = (-90 + i * 360 / 7 + 5.04) * Math.PI / 180, a1 = a0 + 41.35 * Math.PI / 180;
+      const pt = a => `${(38 + 33 * Math.cos(a)).toFixed(1)} ${(38 + 33 * Math.sin(a)).toFixed(1)}`;
+      return `<path d="M ${pt(a0)} A 33 33 0 0 1 ${pt(a1)}" fill="none" stroke="${e[i] === 'f' ? '#4FD18C' : '#3F3D50'}" stroke-width="4.5" stroke-linecap="round"/>`;
+    };
+    return `<svg viewBox="0 0 76 76" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6].map(arc).join('')}<circle cx="38" cy="38" r="25" fill="${me ? '#9C8AFF' : '#5540C2'}"/><text x="38" y="38" text-anchor="middle" dominant-baseline="central" font-size="21" font-weight="600" fill="${me ? '#16151D' : '#F3EFFF'}" font-family="Hanken Grotesk, sans-serif">${esc(initial)}</text></svg>`;
+  }
+  function groupPage() {
+    const s = G.state, w = L.weekKey(new Date()), n = s.members.length;
+    const list = [...s.members.filter(m => m.id === G.me), ...s.members.filter(m => m.id !== G.me)];
+    const person = m => {
+      const me = m.id === G.me, e = L.eves(s, m.id, w), k = [...e].filter(x => x === 'f').length, sure = ui.confirm === 'remove:' + m.id;
+      const said = `${me ? 'You, ' : ''}${esc(m.name)}: free ${k} ${k === 1 ? 'evening' : 'evenings'} this week. ${me ? 'Change your name' : sure ? 'Tap again to remove' : 'Remove'}`;
+      return `<button class="person${me ? ' me' : ''}" data-act="person" data-id="${m.id}" aria-label="${said}">${ring(e, me, [...m.name.trim()][0] || '?')}<b class="${sure ? 'armed' : ''}" aria-hidden="true">${me ? 'You' : sure ? 'Tap again to remove' : esc(m.name)}</b></button>`;
+    };
+    const on = remindOn();
+    return `<div class="screen">
+      ${pageHead('Group')}
+      <div class="grow-1">
+        <form data-form="rename-group" autocomplete="off" style="padding:10px 0 12px"><div class="big mid"><input type="text" name="name" maxlength="40" aria-label="Group name" value="${esc(s.group.name)}" required autocapitalize="words" enterkeyhint="done"></div></form>
+        <section class="card people" aria-label="${people(n)}">
+          <h3 class="cap">${people(n)}</h3>
+          <div class="discs4">${list.map(person).join('')}<button class="person inv" data-act="invite" aria-label="Invite someone"><span class="add" aria-hidden="true"><span>${ADD}</span></span><b>Invite</b></button></div>
+        </section>
+        ${/* ios:cut */!shell ? '' : /* ios:end */`<section class="card remind" aria-labelledby="rm-t"><div><h3 id="rm-t">Weekly reminder</h3><p>A notification every Sunday at 6 pm to mark your evenings for the week ahead.</p></div>
+          <div class="seg" role="group" aria-labelledby="rm-t"><button class="on" data-act="remind" data-v="on" aria-pressed="${on}">On</button><button class="off" data-act="remind" data-v="off" aria-pressed="${!on}">Off</button></div></section>`}
+      </div>
+      <div class="dock flat ends" style="display:flex;flex-direction:column;gap:6px">
+        <div class="pair"><button class="btn${ui.confirm === 'leave' ? ' armed' : ''}" data-act="leave">${ui.confirm === 'leave' ? 'Tap again to leave' : 'Leave group'}</button><button class="btn${ui.confirm === 'wipe' ? ' armed' : ''}" data-act="wipe">${ui.confirm === 'wipe' ? 'Tap again to delete' : 'Delete group'}</button></div>
+        ${/* ios:cut */!shell ? '' : /* ios:end */`<a class="link report" href="mailto:support@teloone.au?subject=${encodeURIComponent('Report a Muster group')}&amp;body=${encodeURIComponent(`${SITE}/g/${G.id}\n\nWhat's wrong: `)}">Report this group</a>`}
+      </div>
+    </div>`;
   }
 
   // One place for the version, the policy, the terms and the way to us.
@@ -1139,60 +1142,107 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   // The website's copy is stamped with its version when it is published.
   const WEB_VERSION = '__VERSION__';
   /* ios:end */
-  function aboutSheet() {
+  function aboutPage() {
     const v = appVersion/* ios:cut */ || (WEB_VERSION.startsWith('__') ? '' : WEB_VERSION)/* ios:end */;
-    return `${pageHead('About')}
-      <div class="sheet-body">
-        <div class="about-id">
-          <img src="icons/icon-192.png" width="52" height="52" alt="" onerror="this.hidden=true">
-          <p class="about-name">Muster</p>
-          <p class="about-tag">See when everyone's free this weekend.</p>
-        </div>
-        ${v ? `<div class="about-links"><p class="about-row"><span>Version</span><span>${esc(v)}</span></p></div>` : ''}
-        <div class="about-links">
-          <a class="about-row" href="mailto:support@teloone.au?subject=Muster"><span>Contact support<small>support@teloone.au</small></span></a>
-          <a class="about-row" href="https://teloone.au/apps/muster/privacy/" rel="noreferrer">Privacy policy</a>
-          <a class="about-row" href="https://teloone.au/apps/muster/terms/" rel="noreferrer">Terms of use</a>
-          ${/* ios:cut */getApp ? `<a class="about-row" href="/app">Get the Android app</a>` : /* ios:end */''}
-        </div>
-        <p class="about-foot">Made in Adelaide by Telo One</p>
-      </div>`;
+    const row = (href, words, small = '') => `<a href="${href}" rel="noreferrer"><span>${words}${small ? `<small>${small}</small>` : ''}</span>${RIGHT20}</a>`;
+    return `<div class="screen">
+      ${pageHead('About')}
+      <div class="grow-1" style="margin-top:10px">
+        <div class="card about-id">${icon(84)}<b>Muster</b><p>Find the time that suits everyone</p>${v ? `<span class="ver">Version ${esc(v)}</span>` : ''}</div>
+        <nav class="card rows" aria-label="Help and policies">
+          ${row('mailto:support@teloone.au?subject=Muster', 'Contact support', 'support@teloone.au')}
+          ${row('https://teloone.au/apps/muster/privacy/', 'Privacy policy')}
+          ${row('https://teloone.au/apps/muster/terms/', 'Terms of use')}
+          ${/* ios:cut */getApp ? row('/app', 'Get the Android app') : /* ios:end */''}
+        </nav>
+      </div>
+      <p class="made">Made in Adelaide by Telo One</p>
+    </div>`;
   }
 
-  // A weekend as the list of weekends names it.
-  const weekName = (w, now) => `${L.relLabel(w, now).replace(' weekend', ' week')}, ${L.rangeLabel(w)}`;
-  function eventSheet(sh) {
-    const now = new Date(), open = openSlots(sh.w, now);
-    return `${sheetHead('New event', 'Cancel')}
-      <div class="sheet-body"><form data-form="event" autocomplete="off">
-        <label class="field"><span class="field-label">What's on</span><input type="text" name="text" maxlength="80" placeholder="Pub at 7" required enterkeyhint="done"></label>
-        <div class="field"><span class="field-label" id="pick-w-label">Weekend</span><button type="button" class="pick-field" data-pick="w" aria-haspopup="menu" aria-expanded="false" aria-controls="pickMenu" aria-labelledby="pick-w-label pick-w-value"><span id="pick-w-value">${weekName(sh.w, now)}</span>${DOWN}</button><select name="w" aria-label="Weekend" hidden>${L.weeks(now, WEEKS).map(w => `<option value="${w}"${w === sh.w ? ' selected' : ''}>${weekName(w, now)}</option>`).join('')}</select></div>
-        <div class="field"><span class="field-label">When</span><div class="seg five" role="group" aria-label="When, one or more">${L.SLOTS.map((sl, i) => `<button type="button" data-act="slot" data-i="${i}" aria-pressed="${sh.sel.includes(i)}"${open.includes(i) ? '' : ' disabled'}>${sl.day}<br>${sl.part}</button>`).join('')}</div></div>
-        <button class="btn wide">Post</button>
-      </form></div>`;
+  // Your evenings, a week at a time: tap the ones you're free. Done sends the week,
+  // the ones left unmarked as not free, so you count as having answered.
+  function evePage(sh) {
+    const now = new Date(), ti = L.todayIn(sh.w, now);
+    return `<div class="screen">
+      <div style="height:48px;flex:none"></div>
+      <section class="eve-mid">
+        <div class="eve-q"><h1 id="sh-t">When are<br>you <span>free</span>?</h1>${weekPill(sh.w, 'ewk')}</div>
+        <div class="eve-days" role="group" aria-label="Your evenings">${L.DAYS.map((d, i) => {
+          const on = sh.marks[i] === 'f', date = L.parse(L.addDays(sh.w, i)).getDate();
+          return `<button class="ed${on ? ' on' : ''}${i === ti ? ' now' : ''}" data-act="etap" data-d="${i}" aria-pressed="${on}" aria-label="${d} ${date}${i === ti ? ', today' : ''}"${L.isGone(sh.w, i, now) ? ' disabled' : ''}><i aria-hidden="true">${d[0]}</i><span aria-hidden="true">${date}</span></button>`;
+        }).join('')}</div>
+      </section>
+      <div class="dock"><button class="cta" data-act="evedone">Done</button><span class="under-sp"></span></div>
+    </div>`;
   }
 
-  function settingsSheet() {
-    const s = G.state, me = L.member(s, G.me);
-    const list = s.members.map(m => {
-      const sure = ui.confirm === 'remove:' + m.id;
-      return `<div class="person"><span>${esc(m.name)}${m.id === G.me ? ' <em>you</em>' : ''}</span>${m.id === G.me ? '' : `<button class="link quiet" data-act="remove" data-id="${m.id}">${sure ? 'Tap again to remove' : 'Remove'}</button>`}</div>`;
-    }).join('');
-    return `${pageHead('You and the group')}
-      <div class="sheet-body foot-room">
-        <form data-form="rename-me" class="field" style="gap:6px" autocomplete="off"><label class="field-label" for="f-me">Your name</label><div class="pair"><input id="f-me" type="text" name="name" maxlength="24" value="${esc(me.name)}" required autocapitalize="words" autocorrect="off" enterkeyhint="done"><button class="btn ghost">Save</button></div></form>
-        <form data-form="rename-group" class="field" style="gap:6px" autocomplete="off"><label class="field-label" for="f-group">Group name</label><div class="pair"><input id="f-group" type="text" name="name" maxlength="40" value="${esc(s.group.name)}" required autocapitalize="words" enterkeyhint="done"><button class="btn ghost">Save</button></div></form>
-        <div class="field"><span class="field-label">People</span><div class="people">${list}</div></div>
-        ${/* ios:cut */!shell ? '' : /* ios:end */`<div class="field"><span class="field-label">Remind me to answer</span><div class="people"><div class="person"><span>Thursday, 6 pm</span><button class="link" data-act="remind" aria-pressed="${remindOn()}">${remindOn() ? 'Turn off' : remindBlocked ? 'Open Settings' : 'Turn on'}</button></div></div></div>`}
-        <div class="foot-links"><button class="link danger" data-act="leave">${ui.confirm === 'leave' ? 'Tap again to leave' : 'Leave this group'}</button><button class="link danger" data-act="wipe">${ui.confirm === 'wipe' ? 'Tap again to delete for everyone' : 'Delete this group'}</button>${/* ios:cut */!shell ? '' : /* ios:end */`<a class="link quiet" href="mailto:support@teloone.au?subject=${encodeURIComponent('Report a Muster group')}&amp;body=${encodeURIComponent(`${SITE}/g/${G.id}\n\nWhat's wrong: `)}">Report this group</a>`}</div>
-      </div>`;
+  let sheetDrawn = '';
+  function renderSheet(quiet) {
+    const sh = top();
+    const ok = sh && (view === 'board' || sh.kind === 'about' || (sh.kind === 'claim' && view === 'join'));
+    if (!ok) {
+      if (ui.stack.length && view !== 'board') ui.stack = ui.stack.filter(x => x.kind === 'about');
+      sheetRoot.innerHTML = ''; sheetDrawn = ''; sheetRoot.dataset.k = ''; app.inert = false; document.body.style.overflow = '';
+      return;
+    }
+    // A plan deleted while it was open.
+    if ((sh.kind === 'plan' || (sh.kind === 'new' && sh.id)) && !planOf(sh.id)) { ui.stack.pop(); history.back(); toast('That plan was deleted.'); return renderSheet(); }
+    const html = sh.kind === 'groups' ? groupsSheet() : sh.kind === 'claim' ? claimSheet() : sh.kind === 'me' ? meSheet()
+      : sh.kind === 'invite' ? invitePage(sh) : sh.kind === 'plan' ? planPage(sh) : sh.kind === 'new' ? newPage(sh)
+      : sh.kind === 'group' ? groupPage() : sh.kind === 'evenings' ? evePage(sh) : aboutPage();
+    if (quiet && html === sheetDrawn) return;
+    const id = sh.kind + ':' + (sh.id || '') + ':' + ui.stack.length, same = sheetRoot.dataset.k === id;
+    const box = sheetRoot.querySelector('.page, .bsheet'), y = same && box ? box.scrollTop : 0;
+    // Whatever is half typed survives the redraw, and so does the cursor.
+    const typed = {}, at = document.activeElement, focused = same && at && at.tagName === 'INPUT' && sheetRoot.contains(at) ? at.name : '';
+    const key = same ? focusKey(at) : '';
+    if (same) sheetRoot.querySelectorAll('input').forEach(el => { if (el.value !== el.defaultValue) typed[el.name] = el.value; });
+    const sel = focused ? [at.selectionStart, at.selectionEnd] : null;
+    sheetDrawn = html;
+    sheetRoot.dataset.k = id;
+    const up = same ? '' : ' rise';
+    sheetRoot.innerHTML = SHEETS.has(sh.kind)
+      ? `<div class="backdrop${up}" data-act="close"></div><div class="bsheet${up}" role="dialog" aria-modal="true" aria-labelledby="sh-t" tabindex="-1">${html}</div>`
+      : `<div class="page${up}" role="dialog" aria-modal="true" aria-labelledby="sh-t" tabindex="-1">${html}</div>`;
+    app.inert = true;
+    document.body.style.overflow = 'hidden';
+    const nbox = sheetRoot.querySelector('.page, .bsheet');
+    sheetRoot.querySelectorAll('input').forEach(el => {
+      if (el.name in typed) el.value = typed[el.name];
+      if (el.name === focused) { el.focus({ preventScroll: true }); try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
+    });
+    nbox.scrollTop = y;
+    if (same && !focused) { refocus(nbox, key); if (!nbox.contains(document.activeElement)) nbox.focus({ preventScroll: true }); }
+    // Opening never puts the cursor in a field, so the keyboard stays down.
+    if (!same) nbox.focus({ preventScroll: true });
   }
-
+  function openSheet(sh) {
+    sh.from = focusKey(document.activeElement);
+    ui.stack.push(sh); ui.confirm = null;
+    history.pushState({ ...st(), sheet: ui.stack.length }, '');
+    renderSheet();
+  }
+  function closeSheet() {
+    if (!ui.stack.length) return;
+    const sh = ui.stack.pop(); ui.confirm = null;
+    renderSheet();
+    if ((st().sheet || 0) > ui.stack.length) history.back();
+    if (!ui.stack.length && sh.from) refocus(app, sh.from);
+  }
 
   // ---- Doing things ----
 
   let toastTimer;
-  function toast(t) { toastEl.textContent = t; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200); }
+  // A message sits just above the screen's own buttons at the foot, never on them.
+  function toast(t) {
+    // The page or sheet on top, if there is one; home or the question screen if not.
+    const docks = [...(ui.stack.length ? sheetRoot : app).querySelectorAll('.dock, .st-foot, .bsheet')];
+    const d = docks.find(el => el.getClientRects().length), top = d ? d.getBoundingClientRect().top : innerHeight;
+    toastEl.style.bottom = (top < innerHeight - 8 ? innerHeight - top + 10 : 24) + 'px';
+    toastEl.textContent = t; toastEl.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  }
 
   // Destructive buttons want a second tap; the first one arms them for a few seconds.
   let confirmTimer;
@@ -1201,15 +1251,14 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     ui.confirm = key;
     clearTimeout(confirmTimer);
     confirmTimer = setTimeout(() => {
-      ui.confirm = null; render();
-      // Drawing the sheet again would take the keyboard away mid-word.
+      ui.confirm = null;
       const at = document.activeElement;
-      if (!(at && sheetRoot.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) renderSheet();
+      if (!(at && sheetRoot.contains(at) && at.tagName === 'INPUT')) renderSheet();
     }, 4000);
     return false;
   }
 
-  // Hand a message and the group's link to the share sheet.
+  // Hand a message and a link to the share sheet.
   async function send(text, url = `${SITE}/g/${G.id}`) {
     /* ios:cut */if (shell) /* ios:end */return tell({ type: 'share', title: G.state.group.name, text: `${text}\n${url}` });
     /* ios:cut */
@@ -1219,118 +1268,147 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     try { await navigator.share({ title: G.state.group.name, text, url }); } catch (e) { if (e && e.name !== 'AbortError') await copy(); }
     /* ios:end */
   }
+  const buzz = () => { /* ios:cut */if (shell) /* ios:end */tell({ type: 'haptic', kind: 'tick' }); };
 
-  // The strip is moved, if it must be, so a tile is wholly in sight with a little room either side.
-  function inView(tile) {
-    const box = tile.parentNode, b = box.getBoundingClientRect(), t = tile.getBoundingClientRect(), room = 16;
-    if (t.left < b.left + room) box.scrollLeft -= b.left + room - t.left;
-    else if (t.right > b.right - room) box.scrollLeft += t.right - (b.right - room);
+  // A new plan starts on the evening tapped on home, or the best night, at 7 pm.
+  function startPlan(d) {
+    const now = new Date(), w = ui.week, sum = L.summary(G.state, w, now);
+    let day = d != null && d !== '' ? +d : sum.kind === 'best' ? sum.d : -1;
+    if (day < 0 || L.isGone(w, day, now)) day = Math.max(0, Math.min(6, L.todayIn(w, now)));
+    openSheet({ kind: 'new', w, d: day, mins: 1140, start: 1140, text: '', place: '', note: '' });
   }
+  function setTime(by) {
+    const sh = top(); if (!sh || sh.kind !== 'new') return;
+    const min = Math.min(480, sh.start), next = Math.max(min, Math.min(1410, sh.mins + by));
+    if (next === sh.mins) return false;
+    sh.mins = next;
+    const page = sheetRoot.querySelector('.page');
+    page.querySelector('.tval').textContent = L.clock(next);
+    const [less, more] = page.querySelectorAll('.step');
+    less.disabled = next <= min; more.disabled = next >= 1410;
+    return true;
+  }
+  // What has been typed on the plan page is kept on its sheet, so a redraw never loses it.
+  document.addEventListener('input', e => {
+    const sh = top(), el = e.target;
+    if (sh && sh.kind === 'new' && el.form && el.form.dataset.form === 'plan') sh[el.name] = el.value;
+  });
+  function sendWeek(sh) {
+    const now = new Date(), had = L.eves(G.state, G.me, sh.w), ops = [];
+    sh.marks.forEach((v, d) => {
+      if (L.isGone(sh.w, d, now)) return;
+      const want = v === 'f' ? 'f' : 'n';
+      if (had[d] !== want) ops.push({ t: 'eve', m: G.me, w: sh.w, d, v: want });
+    });
+    if (ops.length) push(...ops);
+  }
+  const marksFor = w => [...L.eves(G.state, G.me, w)];
+
   const acts = {
-    // Your answer for a slot. Tapping the one you gave takes it back.
-    mark(d) {
-      const i = +d.i, said = ((G.state.marks[G.me] || {})[d.w] || L.BLANK)[i];
-      if (!(d.set && said === d.v)) push({ t: 'mark', m: G.me, w: d.w, i, v: said === d.v ? '-' : d.v });
-      // A drag has ticked on its way; a tap gets its own.
-      if (/* ios:cut */shell && /* ios:end */!d.set) tell({ type: 'haptic', kind: 'tick' });
-      render();
-      const el = app.querySelector(`[data-act="mark"][data-w="${d.w}"][data-i="${i}"][data-v="${d.v}"]`);
-      if (el) { el.focus({ preventScroll: true }); glide(el.parentNode, d.from != null ? d.from : pos(ANSWERS, said)); }
+    back() { if (st().fd) history.back(); else go('/', true); },
+    start() { toStep(1); },
+    havecode() { toStep('code'); },
+    notnow() { finish(true); },
+    home() { go('/', true); },
+    retry() { G.failed = false; render(); if (G.code) seek(); else sync(); },
+    // Your groups, from the name at the top.
+    groups() { openSheet({ kind: 'groups' }); },
+    open(d) { if (G && d.id === G.id) return closeSheet(); ui.stack = []; go('/g/' + d.id, true); },
+    newgroup() { ui.stack = []; history.replaceState({ step: 1, fd: 1 }, '', '/'); path = location.pathname; route(); },
+    newcode() { ui.stack = []; history.replaceState({ step: 'code', fd: 1 }, '', '/'); path = location.pathname; route(); },
+    about() { if (top() && top().kind === 'groups') { ui.stack.pop(); history.replaceState({ ...st(), sheet: ui.stack.length + 1 }, ''); ui.stack.push({ kind: 'about' }); renderSheet(); } else openSheet({ kind: 'about' }); },
+    close() { closeSheet(); },
+    group() { openSheet({ kind: 'group' }); },
+    // The week shown on home: this one or later, never before.
+    wk(d) { const w = L.addDays(ui.week, 7 * +d.dir), n = L.weeksApart(L.weekKey(new Date()), w); if (n < 0 || n > AHEAD) return; ui.week = w; ui.sel = -1; render(); },
+    // Who's free on an evening: tapped again, put away.
+    sel(d) { ui.sel = ui.sel === +d.d ? -1 : +d.d; render(); },
+    // Your evening, free or not.
+    eve(d) {
+      const i = +d.d, now = new Date();
+      if (L.isGone(ui.week, i, now)) return;
+      const was = L.eves(G.state, G.me, ui.week)[i];
+      push({ t: 'eve', m: G.me, w: ui.week, d: i, v: was === 'f' ? 'n' : 'f' });
+      buzz(); render();
     },
-    who(d) {
-      const k = d.w + ':' + d.i;
-      ui.open[k] = !ui.open[k]; render();
-      const el = app.querySelector(`[data-act="who"][data-w="${d.w}"][data-i="${d.i}"]`); if (el) el.focus({ preventScroll: true });
+    evenings() { openSheet({ kind: 'evenings', w: ui.week, marks: marksFor(ui.week) }); },
+    ewk(d) {
+      const sh = top(), w = L.addDays(sh.w, 7 * +d.dir), n = L.weeksApart(L.weekKey(new Date()), w);
+      if (n < 0 || n > AHEAD) return;
+      if (sh.dirty) sendWeek(sh);
+      sh.w = w; sh.marks = marksFor(w); sh.dirty = false; renderSheet();
     },
-    // A tile opens its weekend below the strip, in place of the one that was open. It is
-    // kept only while the group is open, and is no step for Back to undo.
-    week(d) {
-      if (ui.week !== d.w) { ui.week = d.w; render(); }
-      const el = document.getElementById('tab-' + d.w);
-      if (el) { el.focus({ preventScroll: true }); inView(el); }
-    },
-    // A big group's names, unfolded and folded away again.
-    all(d) {
-      const k = 'r:' + d.key; ui.open[k] = !ui.open[k]; render();
-      const el = app.querySelector(`[data-act="all"][data-key="${d.key}"]`); if (el) el.focus({ preventScroll: true });
-    },
-    // From the top it starts on this weekend; from a slot, on that slot.
-    event(d) {
-      // (From the top, that is the weekend that's open, when it is one the list of weekends offers.)
-      const now = new Date(), open = !d.w && L.weeks(now, WEEKS).includes(ui.week) && openSlots(ui.week, now).length ? ui.week : '';
-      const w = d.w || open || L.weeks(now, 2).find(x => openSlots(x, now).length);
-      openSheet({ kind: 'event', w, sel: [d.i != null ? +d.i : openSlots(w, now)[0]], soft: d.i == null });
-    },
-    // Tapping a slot adds it to the event or takes it off; one always stays.
-    slot(d) {
-      const sh = ui.sheet, i = +d.i, on = sh.sel.includes(i);
-      // The slot we guessed gives way to the first one picked.
-      if (sh.soft) { sh.soft = false; if (!on) sh.sel = []; }
-      if (on && sh.sel.length === 1) return;
-      sh.sel = on ? sh.sel.filter(x => x !== i) : [...sh.sel, i].sort((a, b) => a - b);
-      renderSheet();
-      const el = sheetRoot.querySelector(`[data-act="slot"][data-i="${d.i}"]`); if (el) el.focus({ preventScroll: true });
-    },
-    // Which parts of a longer event you can make.
-    part(d) {
-      const p = G.state.plans.find(x => x.id === d.p), i = +d.i; if (!p || !p.rsvp[G.me]) return;
-      const all = L.planSlots(p), got = L.planPart(p, G.me), on = got.includes(i);
-      if (on && got.length === 1) return;
-      const next = on ? got.filter(x => x !== i) : [...got, i];
-      push({ t: 'rsvp', p: p.id, m: G.me, v: p.rsvp[G.me], s: next.length === all.length ? 0 : L.maskOf(next) });
-      /* ios:cut */if (shell) /* ios:end */tell({ type: 'haptic', kind: 'tick' });
-      render();
-      const el = app.querySelector(`[data-act="part"][data-p="${d.p}"][data-i="${i}"]`); if (el) el.focus({ preventScroll: true });
-    },
+    etap(d) { const sh = top(), i = +d.d; sh.marks[i] = sh.marks[i] === 'f' ? 'n' : 'f'; sh.dirty = true; buzz(); renderSheet(); },
+    evedone() { const sh = top(); sendWeek(sh); ui.week = sh.w; ui.sel = -1; closeSheet(); render(); },
+    newplan(d) { startPlan(d.d); },
+    plan(d) { openSheet({ kind: 'plan', id: d.p }); },
     rsvp(d) {
-      const p = G.state.plans.find(x => x.id === d.p); if (!p) return;
-      const said = p.rsvp[G.me] || '';
-      if (!(d.set && said === d.v)) push({ t: 'rsvp', p: d.p, m: G.me, v: said === d.v ? '' : d.v, s: (p.part && p.part[G.me]) || 0 });
-      if (/* ios:cut */shell && /* ios:end */!d.set) tell({ type: 'haptic', kind: 'tick' });
-      render();
-      const el = app.querySelector(`[data-act="rsvp"][data-p="${d.p}"][data-v="${d.v}"]`);
-      if (el) { el.focus({ preventScroll: true }); glide(el.parentNode, d.from != null ? d.from : pos(REPLIES, said)); }
+      const p = planOf(top().id); if (!p) return;
+      const said = (p.rsvp || {})[G.me] || '';
+      push({ t: 'rsvp', p: p.id, m: G.me, v: said === d.v ? '' : d.v });
+      top().picking = false; buzz(); renderSheet();
     },
-    // The phone's own calendar sheet.
-    cal(d) {
-      const p = G.state.plans.find(x => x.id === d.p); if (!p) return;
-      const t = L.planTimes(p), notes = `Planned with ${G.state.group.name} on Muster`;
+    latepick() { top().picking = true; renderSheet(); },
+    late(d) { const p = planOf(top().id); push({ t: 'rsvp', p: p.id, m: G.me, v: 'in', late: +d.v }); top().picking = false; renderSheet(); },
+    ontime() { const p = planOf(top().id); push({ t: 'rsvp', p: p.id, m: G.me, v: 'in' }); top().picking = false; renderSheet(); },
+    // The phone's own calendar sheet, with the plan's start, place and note.
+    cal() {
+      const p = planOf(top().id); if (!p) return;
+      const t = L.planTimes(p), notes = [p.place, p.note, `Planned with ${G.state.group.name} on Muster`].filter(Boolean).join('\n');
       /* ios:cut */if (shell) /* ios:end */return tell({ type: 'calendar', title: p.text, start: t.start.getTime(), end: t.end.getTime(), notes });
       /* ios:cut */
       // With no app to ask, on the website: a calendar file.
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([L.planIcs(p, notes, new Date())], { type: 'text/calendar' }));
-      a.download = 'muster-event.ics';
+      a.href = URL.createObjectURL(new Blob([L.planIcs(p, [p.note, `Planned with ${G.state.group.name} on Muster`].filter(Boolean).join('\n'), new Date())], { type: 'text/calendar' }));
+      a.download = 'muster-plan.ics';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       /* ios:end */
     },
-    scrap(d) { if (sure('scrap:' + d.p)) push({ t: 'plan', id: d.p, deleted: true }); render(); },
+    edit() {
+      const p = planOf(top().id); if (!p) return;
+      openSheet({ kind: 'new', id: p.id, w: L.mondayOf(p.day), d: L.dayOf(p.day), mins: p.mins, start: p.mins, text: p.text, place: p.place || '', note: p.note || '' });
+    },
+    pday(d) { top().d = +d.d; renderSheet(); },
+    time(d) { if (!held) setTime(+d.v); held = false; },
+    scrap() {
+      const sh = top();
+      if (!sure('scrap:' + sh.id)) return renderSheet();
+      push({ t: 'plan', id: sh.id, deleted: true });
+      // Both the edit page and the plan under it go.
+      const back = Math.min(2, ui.stack.length);
+      ui.stack.length -= back; renderSheet(); history.go(-back);
+    },
     invite() {
-      // A group started offline has no link to open until the server has it.
+      // A group started offline has no code until the server has it.
       if (!G.state.group.version) { sync(); return toast("Group not sent yet. Invite once you're online."); }
       const g = G;
       openSheet({ kind: 'invite', code: g.invite || '' });
       // Asking gives the code another week, so it's asked for each time.
       fetch(`${API}/api/g/${g.id}/code`, { method: 'POST' }).then(res => res.ok ? res.json() : null).catch(() => null).then(got => {
         if (got && got.code) g.invite = got.code;
-        if (g !== G || !ui.sheet || ui.sheet.kind !== 'invite') return;
-        if (g.invite) ui.sheet.code = g.invite; else ui.sheet.fail = true;
+        const sh = top();
+        if (g !== G || !sh || sh.kind !== 'invite') return;
+        if (g.invite) sh.code = g.invite; else sh.fail = true;
         renderSheet(true);
       });
     },
-    shareCode() { if (ui.sheet && ui.sheet.code) send(`Join ${G.state.group.name} on Muster with the code ${ui.sheet.code}`, `${SITE}/j/${ui.sheet.code}`); },
-    shareLink() { send(`${G.state.group.name}: mark when you're free`); },
-    // The three dots: Invite and the group's settings drop from under them.
-    menu() {
-      ui.menu = !ui.menu; render();
-      const m = app.querySelector('.menu');
-      const el = app.querySelector(m ? '.menu-row' : '.icon-btn[data-act="menu"]'); if (el) el.focus({ preventScroll: true });
+    shareCode() {
+      const code = (top() && top().code) || G.invite;
+      if (!code) return;
+      send(`Join ${G.state.group.name} on Muster with the code ${code}`, `${SITE}/j/${code}`);
+      if (view === 'flow') finish(true);
     },
-    settings() { openSheet({ kind: 'settings' }); },
-    about() { openSheet({ kind: 'about' }); },
-    close() { closeSheet(); },
-    remove(d) { if (sure('remove:' + d.id)) push({ t: 'member', id: d.id, removed: true }); render(); renderSheet(); },
+    shareLink() { send(`${G.state.group.name}: when are you free?`); if (view === 'flow') finish(true); },
+    person(d) {
+      if (d.id === G.me) return openSheet({ kind: 'me' });
+      if (sure('remove:' + d.id)) push({ t: 'member', id: d.id, removed: true });
+      renderSheet(); render();
+    },
+    remind(d) {
+      if (d.v === 'on') { if (!remindOn()) tell({ type: remindBlocked ? 'openSettings' : 'askNotifications' }); return; }
+      ls.set('muster.remind', false); schedule(); renderSheet();
+    },
     leave() {
       const g = G;
       if (leaving.has(g.id)) return;
@@ -1354,7 +1432,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         g.left = true; g.queue = [];
         if (here) { here.left = true; here.queue = []; }
         forget(g.id);
-        if (here) go('/'); else if (!G) render();
+        if (here) go('/', true); else if (!G) render();
       });
     },
     wipe() {
@@ -1366,149 +1444,115 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         if (!ok) { toast("Couldn't delete. Try again when you're online."); if (g === G) { ui.confirm = null; renderSheet(); } return; }
         g.left = true; g.queue = [];
         forget(g.id);
-        if (g === G) go('/');
+        if (g === G) go('/', true);
       });
     },
-    claim(d) { G.me = d.id; remember(G); render(); },
-    remind() {
-      if (!remindOn()) return tell({ type: remindBlocked ? 'openSettings' : 'askNotifications' });
-      ls.set('muster.remind', false); plan(); renderSheet();
-    },
-    retry() { G.failed = false; render(); if (G.code) seek(); else sync(); },
-    // Starting a group needs your name first.
-    step(d) {
-      if (d.s === 'create' && !ls.get('muster.name', '')) { after = 'create'; return toStep('name'); }
-      toStep(d.s);
-    },
-    back() { history.back(); },
+    // I'm already in this group: which one.
+    claim() { openSheet({ kind: 'claim' }); },
+    pick(d) { G.me = d.id; remember(G); ui.stack = []; finish(false); },
   };
-
 
   const forms = {
     name(f) {
       const mine = clean(f.me.value, 24);
-      if (!mine) return;
+      if (!mine) return f.me.focus();
       ls.set('muster.name', mine);
-      const next = after || 'choose'; after = '';
-      toStep(next);
+      toStep(2);
+    },
+    // Starting a group. Back from the code and on again renames the one just made.
+    group(f) {
+      const name = clean(f.group.value, 40), mine = clean(ls.get('muster.name', ''), 24);
+      if (!name) return f.group.focus();
+      if (!mine) return history.back();
+      if (made && saved.some(s => s.id === made.id)) {
+        const c = ls.get('muster.g.' + made.id, null);
+        if (c) { made.state = c.state; made.queue = c.queue || []; }
+        if (made.state.group.name !== name) { const op = { t: 'group', name }; L.applyOp(made.state, op); made.queue.push(op); persist(made); remember(made); }
+        return toStep(3, '/g/' + made.id);
+      }
+      const id = rid(), me = rid();
+      const g = { id, me, state: { group: { id, name, version: 0 }, members: [], marks: {}, plans: [], eves: {}, plans2: [] }, queue: [] };
+      [{ t: 'group', name }, { t: 'member', id: me, name: mine }].forEach(op => { L.applyOp(g.state, op); g.queue.push(op); });
+      persist(g); remember(g);
+      made = g;
+      toStep(3, '/g/' + id);
     },
     // Four letters. A pasted group link still works.
-    async link(f) {
-      const raw = f.link.value.trim(), m = raw.match(/(?:^|\/g\/)([A-Za-z0-9_-]{22})\/?(?:[?#].*)?$/);
+    async code(f) {
+      const raw = f.code.value.trim(), m = raw.match(/(?:^|\/g\/)([A-Za-z0-9_-]{22})\/?(?:[?#].*)?$/);
       if (m) return go('/g/' + m[1], true);
       const code = raw.toUpperCase(), u = ui;
-      if (!/^[A-Z]{4}$/.test(code)) { f.link.focus(); return; }
+      if (!/^[A-Z]{4}$/.test(code)) { f.code.focus(); return; }
       if (u.seeking) return;
       u.seeking = true;
       const r = await find(code);
       u.seeking = false;
-      if (u !== ui || step() !== 'link') return;
+      if (u !== ui || st().step !== 'code') return;
       // Retyped while we were asking: this answer is for the old code.
-      const now = app.querySelector('input[name=link]');
-      if (now && now.value.trim().toUpperCase() !== code) return forms.link(now.form.elements);
-      if (r.id) return go('/g/' + r.id, true);
+      const now = app.querySelector('input[name=code]');
+      if (now && now.value.trim().toUpperCase() !== code) return forms.code(now.form.elements);
+      if (r.id) { history.replaceState({ fd: st().fd }, '', '/g/' + r.id); path = location.pathname; return route(); }
       ui.bad = r.err; ui.code = code; render();
-      const el = app.querySelector('input[name=link]'); if (el) el.focus();
-    },
-    create(f) {
-      const name = clean(f.group.value, 40), mine = clean(ls.get('muster.name', ''), 24);
-      if (!name || !mine) return;
-      const id = rid(), me = rid();
-      const g = { id, me, state: { group: { id, name, version: 0 }, members: [], marks: {}, plans: [] }, queue: [] };
-      [{ t: 'group', name }, { t: 'member', id: me, name: mine }].forEach(op => { L.applyOp(g.state, op); g.queue.push(op); });
-      persist(g); remember(g);
-      go('/g/' + id, true);
+      const el = app.querySelector('input[name=code]'); if (el) el.focus();
     },
     join(f) {
       const mine = clean(f.me.value, 24);
-      if (!mine) return;
+      if (!mine) return f.me.focus();
       ls.set('muster.name', mine);
       const twin = G.state.members.find(m => m.name.toLowerCase() === mine.toLowerCase());
       if (twin && ui.dup !== mine.toLowerCase()) { ui.dup = mine.toLowerCase(); ui.dupName = twin.name; return render(); }
       G.me = rid();
       push({ t: 'member', id: G.me, name: mine });
-      remember(G); render();
+      remember(G);
+      finish(true);
     },
-    'rename-me'(f) {
+    me(f) {
       const name = clean(f.name.value, 24);
-      if (!name) return;
-      if (name && name !== L.member(G.state, G.me).name) { push({ t: 'member', id: G.me, name }); ls.set('muster.name', name); render(); }
-      f.name.blur(); renderSheet(); toast('Saved');
+      if (!name) return f.name.focus();
+      if (name !== L.member(G.state, G.me).name) { push({ t: 'member', id: G.me, name }); ls.set('muster.name', name); }
+      f.name.blur(); closeSheet(); render();
     },
     'rename-group'(f) {
       const name = clean(f.name.value, 40);
-      if (!name) return;
-      if (name && name !== G.state.group.name) { push({ t: 'group', name }); remember(G); render(); }
-      f.name.blur(); renderSheet(); toast('Saved');
+      if (!name) { f.name.value = G.state.group.name; return; }
+      if (name !== G.state.group.name) { push({ t: 'group', name }); remember(G); render(); toast('Group renamed'); }
+      f.name.blur();
     },
-    event(f) {
-      const text = clean(f.text.value, 80), sh = ui.sheet;
-      if (!text || !sh.sel.length) return;
-      const id = rid();
-      push({ t: 'plan', id, w: sh.w, i: sh.sel[0], text, by: G.me, ...(sh.sel.length > 1 ? { s: L.maskOf(sh.sel) } : {}) }, { t: 'rsvp', p: id, m: G.me, v: 'in' });
-      // Events sit below the board, so the new one is brought into sight. Closing the sheet steps
-      // back in history, and the page is then put back where it was: the move waits for that.
-      const show = () => { const el = app.querySelector(`[data-k="e:${id}"]`); if (el) el.scrollIntoView({ block: 'nearest' }); };
-      if (history.state && history.state.sheet) window.addEventListener('popstate', () => setTimeout(show, 50), { once: true }); else show();
+    plan() {
+      const sh = top(), text = clean(sh.text, 80);
+      if (!text) { const el = sheetRoot.querySelector('input[name=text]'); if (el) el.focus(); return; }
+      const day = L.addDays(sh.w, sh.d), op = { t: 'plan', id: sh.id || rid(), by: sh.id ? (planOf(sh.id).by || G.me) : G.me, text, day, mins: sh.mins, place: clean(sh.place, 80), note: clean(sh.note, 140) };
+      if (!L.member(G.state, op.by)) op.by = G.me;
+      if (sh.id) push(op); else push(op, { t: 'rsvp', p: op.id, m: G.me, v: 'in' });
+      ui.week = sh.w; ui.sel = -1;
       closeSheet(); render();
     },
   };
+  let made = null;
 
-  // The page is redrawn after every answer, so the new knob starts where the
-  // old one was and slides from there.
-  function glide(el, from) {
-    const p = from === '-' ? 1 : +from;
-    el.classList.add('still'); el.style.setProperty('--p', p);
-    el.offsetWidth;
-    el.classList.remove('still'); el.style.removeProperty('--p');
-  }
-
-  // Dragging the knob. A plain tap falls through to the click below.
-  let drag = null, dragged = 0;
+  // The time's buttons run on while held.
+  let held = false, holdTimer = 0, holdRun = 0;
+  const stopHold = () => { clearTimeout(holdTimer); clearInterval(holdRun); holdTimer = holdRun = 0; };
   document.addEventListener('pointerdown', e => {
-    const el = e.target.closest('.slide');
-    if (!el || (e.pointerType === 'mouse' && e.button)) return;
-    const r = el.getBoundingClientRect();
-    drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, left: r.left + 3, step: (r.width - 6) / 3, on: false, was: el.dataset.pos, p: 1 };
+    const b = e.target.closest('[data-act="time"]');
+    if (!b || b.disabled || (e.pointerType === 'mouse' && e.button)) return;
+    held = false; stopHold();
+    holdTimer = setTimeout(() => {
+      held = true;
+      holdRun = setInterval(() => { if (!setTime(+b.dataset.v)) stopHold(); }, 110);
+    }, 450);
   });
-  document.addEventListener('pointermove', e => {
-    const g = drag; if (!g || e.pointerId !== g.id) return;
-    if (!g.on) {
-      const dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
-      if (dx < 7 || dx < dy) return;
-      g.on = true; g.el.classList.add('drag');
-      try { g.el.setPointerCapture(g.id); } catch (_) {}
-    }
-    g.p = Math.max(0, Math.min(2, (e.clientX - g.left) / g.step - .5));
-    const k = String(Math.round(g.p));
-    if (k !== g.el.dataset.pos) { g.el.dataset.pos = k; /* ios:cut */if (shell) /* ios:end */tell({ type: 'haptic', kind: 'tick' });/* ios:cut */ else if (navigator.vibrate) navigator.vibrate(6);/* ios:end */ }
-    g.el.style.setProperty('--p', g.p);
-  });
-  const drop = e => {
-    const g = drag; if (!g || e.pointerId !== g.id) return;
-    drag = null;
-    if (!g.on) return;
-    dragged = Date.now();
-    const b = e.type === 'pointerup' && g.el.querySelectorAll('button')[Math.round(g.p)];
-    if (b && document.contains(b)) return acts[b.dataset.act]({ ...b.dataset, set: '1', from: g.p });
-    g.el.classList.remove('drag'); g.el.style.removeProperty('--p'); g.el.dataset.pos = g.was;
-  };
-  document.addEventListener('pointerup', drop);
-  document.addEventListener('pointercancel', drop);
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) document.addEventListener(type, stopHold, true);
+  // A long press is not a menu on the time's buttons.
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-act="time"]')) e.preventDefault(); });
 
   document.addEventListener('click', e => {
-    if (Date.now() - dragged < 350 && e.target.closest('.slide')) return;
     const nav = e.target.closest('a[data-nav]');
     if (nav && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); return go(nav.getAttribute('href'), nav.hasAttribute('data-swap')); }
-    // A field that chooses from a list opens the list, or puts it away.
-    const pick = e.target.closest('[data-pick]');
-    if (pick) return picking === pick ? closePick() : openPick(pick);
     const el = e.target.closest('[data-act]');
     if (!el || el.disabled) return;
     const act = acts[el.dataset.act];
-    // Choosing from the menu puts it away.
-    if (ui.menu && el.dataset.act !== 'menu') { ui.menu = false; render(); }
-    if (act) act(el.dataset);
+    if (act) { e.preventDefault(); act(el.dataset); }
   });
   document.addEventListener('submit', e => {
     const f = e.target.closest('form[data-form]');
@@ -1516,125 +1560,35 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     e.preventDefault();
     forms[f.dataset.form](f.elements);
   });
-  // The code field takes letters only, in capitals, and joins on the fourth.
+  // The group's name is saved when the field is left, as well as on Enter.
+  document.addEventListener('change', e => {
+    const f = e.target.form;
+    if (f && f.dataset.form === 'rename-group') forms['rename-group'](f.elements);
+  });
+  // The code field takes letters only, in capitals, and looks on the fourth.
   document.addEventListener('input', e => {
     const el = e.target;
     if (!el.matches || !el.matches('.code-in input')) return;
     const raw = el.value;
-    if (/\/g\/[A-Za-z0-9_-]{22}/.test(raw)) return forms.link(el.form.elements);
+    if (/\/g\/[A-Za-z0-9_-]{22}/.test(raw)) return forms.code(el.form.elements);
     const j = raw.match(/\/j\/([A-Za-z]{4})/);
     const v = (j ? j[1] : raw.replace(/[^A-Za-z]/g, '')).toUpperCase().slice(0, 4);
     el.value = v;
-    ui.code = v; ui.bad = false; drawn = null;
-    const box = el.parentNode.querySelector('.cells'); if (box) box.outerHTML = cells(v);
-    const bad = el.form.querySelector('.bad'); if (bad) bad.remove();
-    if (v.length === 4) forms.link(el.form.elements);
-  });
-  // Picking another weekend for an event: its past slots can't be chosen.
-  document.addEventListener('change', e => {
-    if (!e.target.matches('select[name=w]') || !ui.sheet) return;
-    ui.sheet.w = e.target.value;
-    const open = openSlots(ui.sheet.w);
-    ui.sheet.sel = ui.sheet.sel.filter(i => open.includes(i));
-    if (!ui.sheet.sel.length) ui.sheet.sel = [open[0]];
-    renderSheet();
-    const el = sheetRoot.querySelector('[data-pick="w"]'); if (el) el.focus({ preventScroll: true });
-  });
-
-  // ---- Lists to choose from ----
-  // The phone's own list picker is never shown. A field that chooses from a list is a
-  // button beside its hidden <select>, which stays what is chosen: the menu is made from
-  // the select's options each time it opens, and choosing a row sets the select and
-  // fires the change the rest of the page listens for.
-  const pickMenu = document.getElementById('pickMenu');
-  let picking = null, pickedAt = 0;
-  const pickSelect = t => t.parentNode.querySelector(`select[name="${t.dataset.pick}"]`);
-  function openPick(trigger) {
-    closePick();
-    const select = pickSelect(trigger); if (!select) return;
-    pickMenu.innerHTML = [...select.options].map(o => `<button type="button" class="menu-row" role="menuitemradio" aria-checked="${o.value === select.value}" data-value="${esc(o.value)}"${o.disabled ? ' disabled' : ''}><span>${esc(o.textContent)}</span>${TICK}</button>`).join('');
-    pickMenu.setAttribute('aria-label', select.getAttribute('aria-label') || '');
-    // Under its field, from the field's left edge and at least as wide; above it when
-    // it doesn't fit below and there's more room above. Never within 12px of the
-    // screen's edge, and no taller than the room it has: the rest scrolls.
-    pickMenu.style.cssText = '';
-    pickMenu.hidden = false;
-    const t = trigger.getBoundingClientRect(), W = document.documentElement.clientWidth, H = innerHeight;
-    pickMenu.style.minWidth = Math.min(t.width, W - 24) + 'px';
-    const w = pickMenu.offsetWidth, h = pickMenu.offsetHeight;
-    const atRight = (t.left + t.right) / 2 > W / 2 + 1;
-    const below = H - 12 - (t.bottom + 4), above = t.top - 4 - 12;
-    const up = h > below && above > below;
-    pickMenu.style.left = Math.max(12, Math.min(W - 12 - w, atRight ? t.right - w : t.left)) + 'px';
-    pickMenu.style.top = (up ? Math.max(12, t.top - 4 - h) : t.bottom + 4) + 'px';
-    pickMenu.style.maxHeight = (up ? above : below) + 'px';
-    pickMenu.style.transformOrigin = `${up ? 'bottom' : 'top'} ${atRight ? 'right' : 'left'}`;
-    picking = trigger; pickedAt = performance.now();
-    trigger.setAttribute('aria-expanded', 'true');
-    const at = pickMenu.querySelector('[aria-checked="true"]') || pickMenu.querySelector('.menu-row:not(:disabled)');
-    if (at) { at.focus({ preventScroll: true }); at.scrollIntoView({ block: 'nearest' }); }
-  }
-  // Focus goes back to the field, so the keyboard carries on from where it was.
-  function closePick() {
-    if (!picking) return;
-    const trigger = picking;
-    picking = null;
-    pickMenu.hidden = true;
-    if (document.contains(trigger)) { trigger.setAttribute('aria-expanded', 'false'); trigger.focus({ preventScroll: true }); }
-  }
-  pickMenu.addEventListener('click', e => {
-    const row = e.target.closest('.menu-row');
-    if (!row || row.disabled || !picking) return;
-    const select = pickSelect(picking), value = row.dataset.value;
-    closePick();
-    // As with the phone's own picker, choosing what's already chosen changes nothing.
-    if (!select || value === select.value) return;
-    select.value = value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  pickMenu.addEventListener('keydown', e => {
-    const rows = [...pickMenu.querySelectorAll('.menu-row:not(:disabled)')], at = rows.indexOf(document.activeElement);
-    const to = { ArrowDown: (at + 1) % rows.length, ArrowUp: (at - 1 + rows.length) % rows.length, Home: 0, End: rows.length - 1 }[e.key];
-    if (to != null && rows.length) { e.preventDefault(); rows[to].focus(); }
-    else if (e.key === 'Tab') closePick();
+    ui.code = v; ui.bad = false; drawn = '';
+    const box = el.parentNode.querySelector('.tiles'); if (box) box.outerHTML = tiles(v, true);
+    const bad = app.querySelector('.st-body .b:not(.out) .bad'); if (bad) bad.remove();
+    const go1 = app.querySelector('.st-foot .cta'); if (go1) go1.disabled = v.length !== 4;
+    if (v.length === 4) forms.code(el.form.elements);
   });
   document.addEventListener('keydown', e => {
-    const t = e.target.closest && e.target.closest('[data-pick]');
-    if (t && e.key === 'ArrowDown' && picking !== t) { e.preventDefault(); openPick(t); }
-  });
-  // A tap anywhere else, the page or its sheet scrolling, or the screen changing shape puts
-  // it away. Like the phone's own picker, that tap does nothing else.
-  let swallow = false;
-  document.addEventListener('pointerdown', e => {
-    swallow = false;
-    if (!picking || e.target.closest('#pickMenu') || e.target.closest('[data-pick]') === picking) return;
-    closePick();
-    if (e.target.closest('[data-pick]')) return;
-    swallow = true;
-    e.stopPropagation();
-  }, true);
-  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => setTimeout(() => { swallow = false; }), true);
-  document.addEventListener('click', e => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
-  // (Not the tail of a scroll that was still settling as the menu opened.)
-  document.addEventListener('scroll', e => { if (picking && !pickMenu.contains(e.target) && performance.now() - pickedAt > 250) closePick(); }, true);
-  window.addEventListener('resize', () => closePick());
-  document.addEventListener('keydown', e => {
-    // Arrow keys move along the weekends, opening each as they go.
-    const tab = e.target.closest && e.target.closest('.strip [role="tab"]');
-    if (tab && !e.altKey && !e.ctrlKey && !e.metaKey && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
-      const tabs = [...tab.parentNode.children], k = tabs.indexOf(tab);
-      const to = tabs[{ ArrowLeft: Math.max(0, k - 1), ArrowRight: Math.min(tabs.length - 1, k + 1), Home: 0, End: tabs.length - 1 }[e.key]];
+    if (e.key === 'Escape' && ui.stack.length) { e.preventDefault(); closeSheet(); }
+    // On a phone the keyboard's done key puts the keyboard away on the plan page.
+    // Only Post plan posts.
+    if (e.key === 'Enter' && !e.isComposing && /* ios:cut */(shell || matchMedia('(pointer: coarse)').matches) && /* ios:end */e.target.matches && e.target.matches('form[data-form="plan"] input')) {
       e.preventDefault();
-      if (to !== tab) acts.week(to.dataset);
-      return;
+      const next = e.target.name === 'place' ? sheetRoot.querySelector('input[name=note]') : null;
+      if (next) next.focus(); else e.target.blur();
     }
-    // An open list goes first, then the sheet it is in.
-    if (e.key === 'Escape' && picking) { e.preventDefault(); closePick(); }
-    else if (e.key === 'Escape' && ui.sheet) closeSheet();
-    else if (e.key === 'Escape' && ui.menu) acts.menu();
-    // On a phone the keyboard's done key puts the keyboard away. Only Post posts,
-    // once the day has been looked at.
-    if (e.key === 'Enter' && !e.isComposing && /* ios:cut */(shell || matchMedia('(pointer: coarse)').matches) && /* ios:end */e.target.matches && e.target.matches('form[data-form="event"] input[name=text]')) { e.preventDefault(); e.target.blur(); }
   });
   /* ios:cut */if (shell) /* ios:end */{
     shell.onmessage = e => {
@@ -1645,12 +1599,12 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         if (!m.notifications && remindOn()) ls.set('muster.remind', false);
         // Allowed in Settings after asking here: the reminder they wanted goes on.
         if (m.notifications && remindBlocked) { remindBlocked = false; ls.set('muster.remind', true); }
-        plan(); renderSheet();
+        schedule(); renderSheet(true);
       }
       if (m.type === 'notifications') {
-        if (m.allowed) { ls.set('muster.remind', true); plan(); }
+        if (m.allowed) { ls.set('muster.remind', true); schedule(); }
         else { remindBlocked = true; toast('Notifications are off for Muster in Settings.'); }
-        renderSheet();
+        renderSheet(true);
       }
     };
     tell({ type: 'hello' });

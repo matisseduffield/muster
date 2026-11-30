@@ -3,7 +3,7 @@
 //
 // It began as the file my apps share (APPS/app-store/shell/Shell.swift) and has
 // been cut down to what Muster does. It shows the bundled page in a web view,
-// opens the share sheet, gives a tick on taps, shows the Thursday reminder,
+// opens the share sheet, gives a tick on taps, shows the Sunday reminder,
 // opens links in Safari or Mail, opens a group from a link or a reminder, and
 // keeps a copy of what the page has saved. A page can ask it for nothing else.
 import UIKit
@@ -25,7 +25,7 @@ struct ShellConfig {
 }
 
 /// Shows the app's own bundled page in a web view and gives it the few things
-/// a page can't do alone: the share sheet, haptics, the Thursday reminder.
+/// a page can't do alone: the share sheet, haptics, the Sunday reminder.
 final class Shell: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
     static let scheme = "app"
     static private(set) weak var current: Shell?
@@ -57,6 +57,9 @@ final class Shell: UIViewController, WKNavigationDelegate, WKScriptMessageHandle
     }
 
     // MARK: Screen
+
+    /// The page is always dark, so the clock and battery are always light.
+    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
     override func viewDidLoad() {
         super.viewDidLoad()

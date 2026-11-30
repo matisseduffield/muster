@@ -28,10 +28,9 @@ const ELSEWHERE = [
   'serviceWorker', 'sw.js', 'manifest.json', 'apple-touch-icon', 'apple-mobile-web-app', 'theme-color', 'og:title', 'noindex',
   'Get the Android app', 'getApp', 'Android', 'navigator.userAgent', 'location.hostname', 'location.origin',
   '__VERSION__', 'WEB_VERSION', 'document.title', 'lib.js?v=',
-  'navigator.share', 'navigator.clipboard', 'Link copied', 'navigator.vibrate',
-  'planIcs', 'VCALENDAR', 'muster-event.ics', 'createObjectURL', 'text/calendar',
-  'data-theme', 'pointer: coarse', 'module.exports', 'typeof self', 'if (!shell)', 'if (shell)',
-  'function next(', 'function waiting(', 'function names(',
+  'navigator.share', 'navigator.clipboard', 'Link copied', 'google.com/maps', 'geo:0,0',
+  'planIcs', 'VCALENDAR', 'muster-plan.ics', 'createObjectURL', 'text/calendar',
+  'pointer: coarse', 'module.exports', 'typeof self', 'if (!shell)', 'if (shell)',
 ];
 
 test('the script makes the iPhone copy and passes its own checks', async () => {
@@ -63,13 +62,13 @@ test('each script in it parses, and lib.js still gives the page all it asks for'
   const sandbox = {};
   vm.runInNewContext(read(out, 'lib.js'), sandbox);
   const lib = sandbox.Muster;
-  assert.equal(lib.weekKey(new Date(2026, 10, 18, 12)), '2026-11-20');
-  assert.equal(lib.slotsName([1, 2]), 'Sat day and night');
+  assert.equal(lib.weekKey(new Date(2026, 10, 18, 12)), '2026-11-16');
+  assert.equal(lib.clock(840), '2:00 pm');
   const asked = [...new Set([...scripts[0].matchAll(/\bL\.([A-Za-z]\w*)/g)].map(m => m[1]))];
   assert.ok(asked.length > 20);
   for (const name of asked) assert.ok(name in lib, `Muster.${name}`);
   // What was cut from it is what the page never asks for.
-  for (const name of ['planIcs', 'next', 'waiting', 'names']) {
+  for (const name of ['planIcs', 'weeks']) {
     assert.ok(!(name in lib), name);
     assert.equal(typeof require('../web/lib.js')[name], 'function', name);
   }
@@ -81,14 +80,14 @@ test('the page in it is whole: tags closed, files there, every element the scrip
   assert.match(html, /^<!doctype html>/);
   assert.match(html, /<\/script>\s*<\/body>\s*<\/html>\s*$/);
   const { scripts, markup, local } = pageParts(html);
-  assert.deepEqual(local.sort(), ['fonts/hanken-grotesk-latin-ext.woff2', 'fonts/hanken-grotesk-latin.woff2', 'icons/icon-192.png', 'lib.js']);
+  assert.deepEqual(local.sort(), ['fonts/hanken-grotesk-latin-ext.woff2', 'fonts/hanken-grotesk-latin.woff2', 'lib.js']);
   const ids = [...markup.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(ids).size, ids.length);
   const asked = [...scripts[0].matchAll(/getElementById\('([A-Za-z][\w-]*)'\)/g)].map(m => m[1]);
-  assert.deepEqual([...new Set(asked)].sort(), ['app', 'pickMenu', 'sheet', 'toast']);
+  assert.deepEqual([...new Set(asked)].sort(), ['app', 'sheet', 'toast']);
   for (const id of asked) assert.ok(ids.includes(id), `#${id}`);
   // The screens the iPhone app has are all still drawn.
-  for (const name of ['home', 'gone', 'failed', 'loading', 'join', 'board', 'aboutSheet', 'eventSheet', 'inviteSheet', 'settingsSheet']) {
+  for (const name of ['stageParts', 'drawStage', 'board', 'groupsSheet', 'claimSheet', 'meSheet', 'invitePage', 'planPage', 'newPage', 'groupPage', 'aboutPage', 'evePage']) {
     assert.match(scripts[0], new RegExp(`\\b${name}\\b`), name);
   }
   // Every action a button names has its code, and every form too.
@@ -231,6 +230,8 @@ test('the copy has none of the website\'s plumbing, and the sources still have a
   const source = read(WEB, 'index.html');
   assert.match(source, /<script src="lib\.js\?v=\d+"><\/script>/);
   assert.match(source, /navigator\.serviceWorker\.register\('\/sw\.js'\)/);
-  assert.match(source, /:root\[data-theme="dark"\]/);
+  assert.match(source, /<meta name="theme-color" content="#1B1A24">/);
+  // In the iPhone copy a place opens Apple Maps; the website and the Android app open their own.
+  assert.match(page, /^  const MAPS = 'maps:\/\/\?q=';$/m);
   assert.match(source, /<link rel="manifest" href="manifest\.json">/);
 });

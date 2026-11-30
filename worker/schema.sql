@@ -55,6 +55,39 @@ CREATE TABLE IF NOT EXISTS rsvps (
   PRIMARY KEY (plan_id, member_id)
 );
 CREATE INDEX IF NOT EXISTS rsvps_group ON rsvps (group_id);
+-- The week-of-evenings app (migrate-3.sql). A week here is the date of its
+-- Monday; a member's evenings for it are seven characters, Monday first:
+-- f free, n not free, - no answer. Weekend nights are kept in step with marks.
+CREATE TABLE IF NOT EXISTS eves (
+  member_id TEXT NOT NULL,
+  week TEXT NOT NULL,
+  group_id TEXT NOT NULL,
+  days TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (member_id, week)
+);
+CREATE INDEX IF NOT EXISTS eves_group ON eves (group_id, week);
+CREATE INDEX IF NOT EXISTS eves_week ON eves (week);
+-- A plan's date and start time, place and note, beside its row in plans. A plan
+-- from Monday to Thursday has slot 9 in plans, which older apps never see.
+CREATE TABLE IF NOT EXISTS plan_more (
+  plan_id TEXT PRIMARY KEY,
+  group_id TEXT NOT NULL,
+  day TEXT NOT NULL DEFAULT '',
+  mins INTEGER NOT NULL DEFAULT -1, -- minutes after midnight; -1 unknown
+  place TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS plan_more_group ON plan_more (group_id);
+-- When someone going will get there, if late: minutes after midnight.
+CREATE TABLE IF NOT EXISTS rsvp_late (
+  plan_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  group_id TEXT NOT NULL,
+  late INTEGER NOT NULL,
+  PRIMARY KEY (plan_id, member_id)
+);
+CREATE INDEX IF NOT EXISTS rsvp_late_group ON rsvp_late (group_id);
 -- A join code: four capital letters that lead to a group until they expire.
 CREATE TABLE IF NOT EXISTS codes (
   code TEXT PRIMARY KEY,
