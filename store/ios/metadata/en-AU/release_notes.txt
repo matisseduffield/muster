@@ -1,0 +1,11 @@
+Muster is now about evenings, not weekends. Tick the evenings you're free, Monday to Sunday, and Muster shows the night that suits everyone.
+
+What's new:
+- Tap an evening once for free and again for not free, shown with a red cross
+- Plans have a date and start time, with an optional place and note
+- Answer Going, Maybe or Can't, and pick the time you'll get there if you're running late
+- A place opens in Maps
+- The weekly reminder, if you turn it on, now comes on Sunday at 6 pm for the week ahead (it was Thursday)
+- A new look: one dark design throughout
+
+Weekend answers you gave before carry over as Friday, Saturday and Sunday evenings.

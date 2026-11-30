@@ -1,0 +1,10 @@
+Muster has no accounts or sign-in. To try it:
+
+1. Open the app and tap Start a group. Type any name for yourself, then a name for the group.
+2. The app shows a four-letter code for friends. Tap Not now.
+3. Tap Invite friends (or the share button at the top) to see the code again. On a second device, open Muster, tap I have a code and type it, then a name. Both devices now show the same group.
+4. On the group's home, tap the circles under Your evenings: once for free (green tick), again for not free (red cross), again to clear. Who's free shows how many people are free each evening, and the large heading names the best night once the group has two people and someone is free on an evening still to come. Tap a number to see who is free that night.
+5. Tap Make a plan: type what's on, pick an evening, set the time with minus and plus, optionally add a place and a note, then Post plan. Open the plan to answer Going, Maybe or Can't. Once you're Going, Running late? lets you pick the time you'll get there. Add to calendar opens Apple's own event sheet; the place opens in Maps.
+6. The button with two sliders at the top right opens the group page: the people in the group, the weekly reminder switch, Leave group, Delete group and Report this group.
+
+With one device, steps 1, 2, 4 and 5 still work; the best night needs a second person.
