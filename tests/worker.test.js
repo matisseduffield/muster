@@ -605,10 +605,10 @@ test("an older page's copy and queued changes go through the new page's send pat
   assert.equal((await post(queue.slice(4))).body.eves[YOU][M], '----f--');
 });
 
-test('an older app sees the keys it knows, unchanged, plus two it ignores', async () => {
+test('an older app sees the keys it knows, unchanged, plus three it ignores', async () => {
   const { start, post } = await setup();
   await start();
   const r = await post([{ t: 'mark', m: ME, w: W, i: 0, v: 'f' }, { t: 'plan', id: P, w: W, i: 2, text: 'Pub', by: ME }]);
-  assert.deepEqual(Object.keys(r.body), ['group', 'members', 'marks', 'plans', 'eves', 'plans2']);
+  assert.deepEqual(Object.keys(r.body), ['group', 'members', 'marks', 'plans', 'eves', 'plans2', 'push']);
   assert.deepEqual(r.body.marks, { [ME]: { [W]: 'f----' } });
 });

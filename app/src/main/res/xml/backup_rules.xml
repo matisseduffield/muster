@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and earlier. Everything is backed up as before except New plans'
+     push identity, so a phone restored from a backup never comes up as the old
+     phone (pushes meant for one would go to the other). Left out:
+       plans.xml                         Muster's own: a push address that came
+                                         while the app was closed, and the list
+                                         of groups to look in. The page sends the
+                                         list again when it opens.
+       com.google.android.gms.appid.xml  Firebase Messaging's stored push address
+                                         (its Store class).
+     Firebase Installations keeps its identity (PersistedInstallation.<app>.json)
+     in the no-backup folder, which Android never backs up, so it needs no rule. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="plans.xml" />
+    <exclude domain="sharedpref" path="com.google.android.gms.appid.xml" />
+</full-backup-content>

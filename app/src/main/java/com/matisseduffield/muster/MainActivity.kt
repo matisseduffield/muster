@@ -3,6 +3,7 @@ package com.matisseduffield.muster
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.provider.CalendarContract
@@ -27,6 +28,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.matisseduffield.muster.updates.AppUpdates
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -34,8 +36,9 @@ import org.json.JSONObject
  * serves it from a real https origin, at the same paths the website uses
  * (/, /g/<id>, /j/<code>), so the page routes exactly as it does in a browser.
  * A message bridge, limited to that origin, lends the page what it can't do
- * alone: the share sheet, a tick under the thumb and the Sunday reminder.
- * Group links opened on the phone, and tapped reminders, open their group.
+ * alone: the share sheet, a tick under the thumb, the Sunday reminder and New
+ * plans (Plans.kt). Group links opened on the phone, and tapped reminders, open
+ * their group; a tapped New plans notification opens its plan.
  */
 class MainActivity : ComponentActivity() {
     private companion object {
@@ -122,6 +125,13 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
 
+                // A page loading afresh hasn't said hello yet: until it does,
+                // a new push address is kept rather than sent to nobody.
+                override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                    page = null
+                    Plans.page = null
+                }
+
                 override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                     pageBack.isEnabled = view.canGoBack()
                 }
@@ -171,10 +181,12 @@ class MainActivity : ComponentActivity() {
         web.resumeTimers()
         // Notifications may have been switched in Settings while the app was away.
         if (page != null) web.evaluateJavascript("window.musterAsk && musterAsk()", null)
+        listen()
         updates.onResume()
     }
 
     override fun onPause() {
+        Plans.page = null
         resumed = false
         pausedAt = System.currentTimeMillis()
         web.onPause()
@@ -206,8 +218,12 @@ class MainActivity : ComponentActivity() {
     private fun linkPath(intent: Intent?): String? {
         val open = intent?.getStringExtra(Reminders.EXTRA_OPEN)
         if (open != null) {
+            val plan = intent.getStringExtra(Plans.EXTRA_PLAN)
             intent.removeExtra(Reminders.EXTRA_OPEN)
-            return open.takeIf { Reminders.GROUP_PATH.matches(it) }
+            intent.removeExtra(Plans.EXTRA_PLAN)
+            if (!Reminders.GROUP_PATH.matches(open)) return null
+            // A New plans notification opens its plan; the page shows the group if it's gone.
+            return if (plan != null && Plans.ID.matches(plan)) "$open?plan=$plan" else open
         }
         if (intent?.action != Intent.ACTION_VIEW) return null
         val link = intent.data ?: return null
@@ -226,7 +242,14 @@ class MainActivity : ComponentActivity() {
         when (msg.optString("type")) {
             "hello" -> {
                 page = reply
-                send(JSONObject().put("type", "info").put("version", BuildConfig.VERSION_NAME).put("notifications", Reminders.allowed(this)))
+                send(
+                    JSONObject().put("type", "info").put("version", BuildConfig.VERSION_NAME)
+                        .put("notifications", Reminders.allowed(this))
+                        .put("push", if (Plans.ready(this)) "a" else false),
+                )
+                // A push address that came before the page was ready.
+                Plans.takeToken(this)?.let { send(Plans.tokenMessage(it)) }
+                listen()
             }
             "unsent" -> {
                 unsent = msg.optBoolean("on")
@@ -268,12 +291,24 @@ class MainActivity : ComponentActivity() {
             "askNotifications" ->
                 if (Build.VERSION.SDK_INT >= 33 && !Reminders.allowed(this)) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 else send(JSONObject().put("type", "notifications").put("allowed", Reminders.allowed(this)))
+            // New plans: this phone's push address, if it has one, and the groups to look in when woken.
+            "pushToken" -> Plans.token(this) { token -> runOnUiThread { send(Plans.tokenMessage(token)) } }
+            "watch" -> Plans.watch(this, msg.optJSONArray("groups") ?: JSONArray())
+            "pushOff" -> Plans.off(this)
             "openSettings" -> runCatching {
                 startActivity(
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
                 )
             }
         }
+    }
+
+    /**
+     * On screen, with a page that has said hello: a New plans wake or a new push
+     * address goes straight to it. Otherwise Plans keeps the address for later.
+     */
+    private fun listen() {
+        if (resumed && page != null) Plans.page = { json -> runOnUiThread { send(json) } }
     }
 
     /** Only the bundled page itself, never another site, is reopened after a restart. */

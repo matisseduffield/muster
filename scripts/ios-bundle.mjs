@@ -73,6 +73,7 @@ export const FORBIDDEN = [
   [/typeof module|module\.exports|typeof self/, 'a test for whether this is the page or a test run'],
   [/userAgent|hostname|location\.origin|standalone|CSS\.supports|@supports \(-webkit|data-theme|pointer: coarse/, 'a test of where the page is running'],
   [/function (next|waiting|names)\(/, 'rules no page calls now'],
+  [/type: 'watch'|watchList|sendWatch/, 'the list of groups only the Android app looks in'],
   [/\b(Google )?Play\b|App Store/, 'store talk'],
   [/play store|TestFlight/i, 'store talk'],
   [/download|sideload|upgrade|new version/i, 'words for getting the app some other way'],
@@ -94,8 +95,8 @@ const NAMESPACES = [];
 
 // What the copy sends the app, and what it hears from it. The check wants exactly
 // these, and tests/ios-bundle.test.js holds the Swift to the same lists.
-export const SENDS = ['askNotifications', 'calendar', 'haptic', 'hello', 'notify', 'openSettings', 'share', 'unsent'];
-export const HEARS = ['info', 'notifications'];
+export const SENDS = ['askNotifications', 'calendar', 'haptic', 'hello', 'notify', 'openSettings', 'pushOff', 'pushToken', 'share', 'unsent'];
+export const HEARS = ['info', 'notifications', 'pushToken', 'wake'];
 
 const TEXT = new Set(['.html', '.js', '.css', '.json', '.txt', '.svg', '.mjs']);
 const isText = file => TEXT.has(path.extname(file).toLowerCase());

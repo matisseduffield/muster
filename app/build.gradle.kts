@@ -18,6 +18,18 @@ android {
         // — a mismatch would make the app see itself as perpetually outdated.
         versionCode = (System.getenv("VERSION_CODE") ?: "10000").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "1.0.0"
+
+        // New plans arrive through Firebase Cloud Messaging. Its four settings are
+        // not in the repo: CI passes them from repository variables. Firebase reads
+        // them from these string resources when the app starts. Without all four the
+        // app builds and runs as before, with New plans pushes unavailable.
+        val firebase = listOf(
+            "FIREBASE_APP_ID" to "google_app_id",
+            "FIREBASE_API_KEY" to "google_api_key",
+            "FIREBASE_PROJECT_ID" to "project_id",
+            "FIREBASE_SENDER_ID" to "gcm_defaultSenderId",
+        ).map { (env, name) -> name to System.getenv(env).orEmpty().trim() }
+        if (firebase.all { it.second.isNotEmpty() }) firebase.forEach { (name, value) -> resValue("string", name, value) }
     }
 
     // The app is the web page in ../web, bundled as app assets so the website
@@ -82,6 +94,7 @@ android {
     }
     buildFeatures {
         buildConfig = true
+        resValues = true
     }
 }
 
@@ -90,4 +103,10 @@ dependencies {
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.webkit)
+    // Only messaging: no analytics, and no google-services plugin.
+    implementation(libs.firebase.messaging)
+    // Play services (under Firebase) asks for an old Fragment, which breaks the
+    // permission request's result; a current one is used instead.
+    implementation(libs.androidx.fragment)
+    testImplementation(libs.junit)
 }

@@ -44,14 +44,30 @@ is named by its **Monday**. Anything malformed is skipped silently, as with ever
 ## What the group returns
 
 `GET /api/g/:id` and every ops response carry the old keys unchanged
-(`group`, `members`, `marks`, `plans`) and two more:
+(`group`, `members`, `marks`, `plans`) and three more:
 
 ```
 eves:   { <member id>: { <Monday>: 'f-n----' } }
 plans2: [ { id, day, mins, text, place, note, by, at,
             rsvp: { <member id>: 'in' | 'maybe' | 'out' },
             late: { <member id>: minutes } } ]
+push:   { a: true | false, i: true | false }
 ```
+
+- `push` says whether this server can send notifications to each kind of phone
+  (see Notifications below). Nothing else about the keys is returned.
+- An ops response to a request that held at least one `device` op also carries
+  `device: true | false` (see Push address below). Other responses have no `device`.
+
+**Polling.** The `ETag` is the version and what the server can push to, quoted:
+`"<version>-<f>"`, `<f>` being `ai`, `a`, `i` or `0` (neither). Send
+`If-None-Match: "<version>-<f>"` with the push state the page last recorded: the
+answer is 304 only when the version is the same AND the server's push state is
+still `<f>`, so a page learns when keys are stored (or taken away) even in a quiet
+group. A tag of the version alone, `"<version>"` (older pages and apps), is checked
+on the version alone, as before. `W/` in front is ignored; anything else is a 200.
+Older clients build their tag from `group.version` and never read the `ETag`, so
+the suffixed header changes nothing for them.
 
 - `eves` holds weeks whose Friday is no more than 10 days ago, only for current
   members. A string is seven characters, Monday first, `f` / `n` / `-`.
@@ -82,6 +98,97 @@ plans2: [ { id, day, mins, text, place, note, by, at,
   plan dates and late times. A week's evenings are forgotten with its weekend,
   35 days after its Friday.
 
+## Notifications for new plans
+
+**Push address** `{ t: 'device', m, kind, token, on }`, on the same ops endpoint.
+- `m` a member of the group (not removed). `kind` is `'a'` (Android, an FCM
+  token) or `'i'` (iPhone, an APNs token).
+- `token`: for `'i'`, hex, 64 to 200 characters (kept in lower case); for `'a'`,
+  `[A-Za-z0-9_:.-]`, 32 to 512 characters.
+- `on: true` adds the address to this group, or renews it, and moves it to `m` if
+  someone else in this group had it. `on` anything else (false, missing) removes it
+  from this group.
+- At most 5 addresses per member per group: a sixth drops their oldest
+  (the one least recently registered).
+- Addresses are never returned, and registering one does not change the group's
+  version (so other phones are not made to fetch). Older apps never send this.
+- Addresses go when the member leaves or is removed, when the group is deleted, at
+  the nightly clean-up when not renewed for 60 days (so the app should re-register
+  every couple of weeks), and when Google or Apple says one is dead (Google: 404,
+  or a 400 about the token; Apple: 410, or 400 `BadDeviceToken` /
+  `DeviceTokenNotForTopic`). A dead address goes from every group. Google's 403
+  `SENDER_ID_MISMATCH` deletes nothing (it most likely means the wrong `FCM_KEY`
+  is stored, and would otherwise wipe every Android address); it is logged once
+  per send. The nightly clean-up also drops addresses and counts whose group has
+  been deleted.
+- Addresses are saved apart from the rest of a batch: if that fails, everything
+  else in the batch is still saved and the answer is the usual 200.
+- The answer to a request holding any `device` op carries `device: true` only when
+  every `device` op in it was valid (member current, kind and token well formed)
+  and saved; otherwise `device: false`, even if some were saved. A member who joins
+  earlier in the same request counts as current. Record a registration only on
+  `device: true`; on false, try again later.
+
+**Whether the server can send** is in every group response as
+`push: { a, i }`. `a` is true when `FCM_KEY` is set and is JSON with
+`client_email`, `private_key` and `project_id`; `i` is true when `APNS_KEY` and
+`APNS_KEY_ID` are set. The app offers New plans only when its own kind is true, so
+the feature stays hidden until the secrets are stored, and appears by itself after.
+
+**When something is sent.** After an ops batch is saved, each plan in it whose id
+was new to the group (not an edit, a re-send or a delete; a plan from an older app
+counts too) goes to the phones of everyone in the group except its maker. At most
+3 new plans per batch are considered. It happens after the answer is sent and any
+failure is ignored, so it never slows or fails the ops request.
+
+A new plan is not sent (it is still saved and shown as normal):
+- when its day is already past. The server knows no time zone, so "past" is any day
+  before yesterday in UTC: a plan for yesterday (UTC) is still sent, as it may be
+  today where the group is;
+- when its maker has already had 3 plans sent in the last hour (rolling);
+- when the group has already had 10 plans sent in the last 24 hours (rolling).
+
+Anyone with a group's link can make plans in any member's name, so these limits
+keep a group's phones from being made to buzz without end. Each sent plan is
+counted in the `pushes` table, which keeps a day. A plan with nobody to tell (no
+phone, of a kind the server can push to, held by a current member other than its
+maker) is not counted. If no plan in a batch is sent,
+no Android wake is sent either. If the count can't be kept (say the table is
+missing), nothing is sent.
+
+One ops request spends at most 40 requests on pushing (inside Cloudflare's free
+plan limit of 50), in this order: Google's token swap, when its token is not
+already held; every Android phone once; then iPhone alerts plan by plan (the
+first new plan to every iPhone, then the second, then the third). Whatever is
+past the 40 is not sent.
+
+- **Android**: one message per phone per batch, however many plans, through FCM
+  HTTP v1, and it is blank: `{ message: { token, android: { priority: 'HIGH' },
+  data: { w: '1' } } }`. No group, plan or names go to Google. The app wakes, reads
+  its groups and writes the notification itself, in the words below.
+- **iPhone**: one alert per new plan per phone, through APNs (topic
+  `com.matisseduffield.muster`, priority 10, expires after a day):
+  `{ aps: { alert: { title, body }, sound: 'default' }, open: '/g/<group id>', plan: '<plan id>' }`.
+
+**The words**
+- title: `<maker's name> made a plan`
+- body: `<plan text>, <Weekday> <day> <Month> at <time>. Can you make it?`, as in
+  `Dinner at Nonna's, Friday 12 December at 7 pm. Can you make it?`
+- If the plan text (trimmed) ends in `.`, `!` or `?`, it is followed by a single
+  space and no comma: `Drinks! Friday 12 December at 7 pm. Can you make it?`
+- Full English weekday and month, no leading zero on the day. Time in 12 hours with
+  ` am` / ` pm`, minutes only when not zero: `7 pm`, `7:30 pm`, `12 pm` (noon),
+  `12 am` (midnight). A plan from an older app takes its date and time from its
+  slot, as `plans2` shows it.
+
+**Secrets** (set with `npx wrangler secret put <NAME>`; never in the repo):
+- `FCM_KEY`: the Firebase service account's JSON key, whole. Its `project_id`,
+  `client_email` and `private_key` are used. Missing or unreadable: Android is skipped.
+- `APNS_KEY` (the `.p8` key's text) and `APNS_KEY_ID`. Either one missing: iPhone
+  is skipped. The Apple team id is taken from the app id the Worker already serves
+  for universal links (`APPLE_LINKS` in worker.js); `APNS_TEAM_ID`, if set,
+  overrides it and is otherwise not needed.
+
 ## For whoever deploys
 
 Run `worker/migrate-3.sql` on the live D1 database before deploying this Worker;
@@ -89,3 +196,17 @@ the Worker reads the new tables and fails without them. The new plan and reply
 details are kept in tables of their own (`plan_more`, `rsvp_late`) rather than as
 new columns on `plans` and `rsvps`, so rows written by position (as the tests do)
 still fit.
+
+For notifications, in this order:
+
+1. Run the migration (the `devices` and `pushes` tables) on the live database:
+
+       npx wrangler d1 execute muster --remote --file=migrate-4.sql
+
+2. Deploy the Worker.
+3. Release the apps and the site that register addresses and read `push`.
+
+The secrets can be stored at any time after step 2. Until they are, `push` says
+false and nothing is sent. If the Worker ever runs without the migration, nothing
+else breaks: ordinary changes, removing members, deleting groups and the nightly
+clean-up all still work, addresses are not saved, and nothing is sent.

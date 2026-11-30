@@ -31,6 +31,7 @@ const ELSEWHERE = [
   'navigator.share', 'navigator.clipboard', 'Link copied', 'google.com/maps', 'geo:0,0',
   'planIcs', 'VCALENDAR', 'muster-plan.ics', 'createObjectURL', 'text/calendar',
   'pointer: coarse', 'module.exports', 'typeof self', 'if (!shell)', 'if (shell)',
+  "type: 'watch'", 'watchList', 'sendWatch',
 ];
 
 test('the script makes the iPhone copy and passes its own checks', async () => {
@@ -68,7 +69,7 @@ test('each script in it parses, and lib.js still gives the page all it asks for'
   assert.ok(asked.length > 20);
   for (const name of asked) assert.ok(name in lib, `Muster.${name}`);
   // What was cut from it is what the page never asks for.
-  for (const name of ['planIcs', 'weeks']) {
+  for (const name of ['planIcs', 'weeks', 'watchList']) {
     assert.ok(!(name in lib), name);
     assert.equal(typeof require('../web/lib.js')[name], 'function', name);
   }
@@ -115,18 +116,20 @@ test('the copy talks to the app only in ways the app answers', async () => {
   const { messages, pageParts, SENDS, HEARS } = await load();
   const { sent, heard } = messages(pageParts(read(made(), 'index.html')).scripts[0]);
   const shell = read(ROOT, 'ios/Shell/Shell.swift'), swift = shell + read(ROOT, 'ios/App/App.swift');
-  assert.deepEqual(sent, ['askNotifications', 'calendar', 'haptic', 'hello', 'notify', 'openSettings', 'share', 'unsent']);
+  assert.deepEqual(sent, ['askNotifications', 'calendar', 'haptic', 'hello', 'notify', 'openSettings', 'pushOff', 'pushToken', 'share', 'unsent']);
   assert.deepEqual(sent, [...SENDS].sort());
   for (const type of sent) assert.ok(swift.includes(`case "${type}":`), `the app has no answer for ${type}`);
-  assert.deepEqual(heard, ['info', 'notifications']);
+  assert.deepEqual(heard, ['info', 'notifications', 'pushToken', 'wake']);
   assert.deepEqual(heard, [...HEARS].sort());
   for (const type of heard) assert.ok(swift.includes(`"type": "${type}"`), `the app never sends ${type}`);
   // And the app answers nothing the page does not send.
   const handled = [...swift.matchAll(/case ((?:"\w+"(?:, )?)+):/g)].flatMap(m => m[1].match(/\w+/g)).sort();
   assert.deepEqual(handled, sent);
-  // What the app tells the page is what the page reads: the version and whether notifications are allowed.
+  // What the app tells the page is what the page reads: the version, whether notifications
+  // are allowed, and whether it can take pushes.
   const told = [...new Set([...shell.matchAll(/^\s+"(\w+)": /gm)].map(m => m[1]))].filter(k => !['html', 'png'].includes(k)).sort();
-  assert.deepEqual(told, ['notifications', 'type', 'version']);
+  assert.deepEqual(told, ['notifications', 'push', 'type', 'version']);
+  assert.match(read(WEB, 'index.html'), /m\.push === 'a' \|\| m\.push === 'i'/);
   assert.doesNotMatch(swift, /checkUpdate|installUpdate|"updates"|"platform"|androidplatform/);
   // Nor does it keep hooks for things it has none of: page dialogs, new windows, other apps' extras.
   assert.doesNotMatch(swift, /WKUIDelegate|uiDelegate|runJavaScript|createWebViewWith|UniformTypeIdentifiers|UTType|manifest|wasm|"blob"|onRestart|onReady|var info\b|var scripts\b|var answer\b|MediaPlayback/);
@@ -136,6 +139,28 @@ test('the copy talks to the app only in ways the app answers', async () => {
   // The Android app answers the same messages, so the page needs no test for which app it is in.
   const kotlin = read(ROOT, 'app/src/main/java/com/matisseduffield/muster/MainActivity.kt');
   for (const type of sent) assert.ok(kotlin.includes(`"${type}" ->`), `the Android app has no answer for ${type}`);
+  // The list of groups to look in is the Android app's alone: the website's page sends it, the iPhone copy never does.
+  const source = read(WEB, 'index.html');
+  assert.match(source, /tell\(\{ type: 'watch', groups \}\)/);
+  assert.ok(kotlin.includes('"watch" ->'));
+  assert.doesNotMatch(swift, /"watch"/);
+  // The push address: asked for only once notifications are allowed, sent as lower-case hex.
+  assert.match(swift, /registerForRemoteNotifications\(\)/);
+  assert.match(swift, /"%02x"/);
+  // New plans off lets go of the address on both.
+  assert.match(swift, /unregisterForRemoteNotifications\(\)/);
+  assert.match(read(ROOT, 'app/src/main/java/com/matisseduffield/muster/Plans.kt'), /deleteToken\(\)/);
+});
+
+test('New plans opens its plan on both phones, by the same route as a reminder', () => {
+  const app = read(ROOT, 'ios/App/App.swift'), kotlin = read(ROOT, 'app/src/main/java/com/matisseduffield/muster/MainActivity.kt');
+  // A plan id is checked for its shape before it goes on the group's address.
+  assert.match(app, /notification\["plan"\]/);
+  assert.match(app, /\?plan=/);
+  assert.match(kotlin, /\?plan=/);
+  assert.match(read(WEB, 'index.html'), /new URLSearchParams\(location\.search\)\.get\('plan'\)/);
+  // The push entitlement is asked for, so the release check holds the signed app to it.
+  assert.match(read(ROOT, 'ios/project.yml'), /aps-environment: production/);
 });
 
 test('the iPhone project and both workflows bundle the copy, made first', () => {

@@ -7,7 +7,8 @@ import UserNotifications
 /// shared page without the parts only the website uses (see
 /// scripts/ios-bundle.mjs). What it can ask of the app is here and in
 /// Shell.swift: the share sheet, a tick on taps, the calendar sheet, the
-/// Sunday reminder, and a little longer to finish sending. Nothing else.
+/// Sunday reminder, the address New plans pushes go to, and a little longer
+/// to finish sending. Nothing else.
 @MainActor
 enum App {
     static let config = ShellConfig(
@@ -53,6 +54,18 @@ enum App {
                 unsent = msg["on"] as? Bool ?? false
                 if !unsent { letGo() }
                 return true
+            case "pushToken":
+                // New plans: this phone's address for pushes, which the page gives
+                // each group. Only asked of iOS once notifications are allowed; the
+                // answer comes back through the app delegate (registered below).
+                // The page asks at every start while New plans is on, so a changed
+                // address reaches it; with New plans off the phone never has one.
+                Notices.allowed { allowed in if allowed { UIApplication.shared.registerForRemoteNotifications() } }
+                return true
+            case "pushOff":
+                // New plans off: the phone lets go of its address. On again asks for a new one.
+                UIApplication.shared.unregisterForRemoteNotifications()
+                return true
             default:
                 return false
             }
@@ -97,10 +110,29 @@ enum App {
         Shell.current?.show(whole ? path : "/g/-")
     }
 
-    /// A tapped reminder opens the group it was about.
+    /// A tapped reminder opens the group it was about; a tapped New plans
+    /// notification opens its plan in that group (the page shows the group
+    /// if the plan isn't there).
     static func opened(notification: [AnyHashable: Any]) {
         guard let path = notification["open"] as? String,
               path.range(of: "^/g/[A-Za-z0-9_-]{22}$", options: .regularExpression) != nil else { return }
-        Shell.current?.show(path)
+        if let plan = notification["plan"] as? String, plan.range(of: "^[A-Za-z0-9_-]{22}$", options: .regularExpression) != nil {
+            Shell.current?.show(path + "?plan=" + plan)
+        } else {
+            Shell.current?.show(path)
+        }
+    }
+
+    /// iOS gave this phone's address for pushes: to the page, as lower-case hex.
+    static func registered(deviceToken: Data) {
+        Notices.pushFailed = false
+        let token = deviceToken.map { String(format: "%02x", $0) }.joined()
+        Shell.current?.send(["type": "pushToken", "kind": "i", "token": token])
+    }
+
+    /// A New plans push arrived with the app open: it shows as a banner, and the
+    /// open group is fetched now so the plan is there too.
+    static func woke() {
+        Shell.current?.send(["type": "wake"])
     }
 }

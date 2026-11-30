@@ -17,6 +17,14 @@ the best night to pick.
   time they will get there if it is later than the start. A place opens in Maps.
 - One look, dark, with one accent. The first run is a short animated welcome.
 - A weekly reminder on the phone apps: Sunday at 6 pm, to mark the week ahead.
+- New plans, on the phone apps: a notification when someone in one of your groups
+  makes a plan; tapping it opens the plan. The page gives each group the phone's
+  push address (a `device` op) and takes it back when switched off. iPhone gets
+  the words from Apple's push service. Android gets a blank Firebase push and
+  then fetches its groups and writes the words itself (`app/.../Plans.kt`), so
+  Google sees no content. Offered only when both the app (`push` in its `info`)
+  and the server (`push` in the group) say pushes can work; both settings are
+  then asked about once, after the first group.
 - Works offline: the group lives on the device, changes queue and send later.
 - Version 1 was weekends only (Friday night, Saturday and Sunday, day and night,
   free / maybe / busy). Copies of it still work against the server; how the two
@@ -63,7 +71,8 @@ node scripts/ios-bundle.mjs --check DIR   # check a folder, such as the one insi
 
 ## The server
 
-`GET /api/g/<id>` returns a group, with an ETag of its version (304 when unchanged).
+`GET /api/g/<id>` returns a group, with an ETag of its version and whether the
+server can send pushes (304 when neither has changed; see `worker/CONTRACT.md`).
 `POST /api/g/<id>/code` returns the group's join code, `GET /api/code/<code>` the
 group it leads to.
 `POST /api/g/<id>/ops` applies a list of changes and returns the group. A group's
@@ -71,9 +80,19 @@ group it leads to.
 
 ## Releasing
 
-1. `node --test` from this folder.
-2. If `lib.js` changed, raise its `?v=` in `index.html`.
-3. Copy `web/` into `muster-releases/web/` and push. The site follows within five minutes.
-4. If the Worker changed: copy `worker/worker.js` beside `APPS/deploy/muster/wrangler.toml`
-   and deploy as that file says. A change that adds tables runs its `migrate-*.sql`
-   on the live database first: the Worker fails without them.
+In this order, so nothing new ever talks to a server that doesn't know it yet:
+
+1. `node --test` from this folder. If `lib.js` changed, raise its `?v=` in `index.html`.
+2. The database: a change that adds tables runs its `worker/migrate-*.sql` on the live
+   database first. The Worker fails without them.
+3. The Worker: copy `worker/worker.js` beside `APPS/deploy/muster/wrangler.toml` and deploy
+   as that file says.
+4. The apps and the site:
+   - Android: pushing a `v*` tag runs `release.yml`. It reads four repository variables for
+     Firebase (New plans): `FIREBASE_APP_ID`, `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`,
+     `FIREBASE_SENDER_ID`. Without all four the app builds as before and never offers New plans.
+   - iPhone: `ios-release.yml`, by hand. The push entitlement is in `ios/project.yml`.
+   - The site: copy `web/` into `muster-releases/web/` and push. It follows within five minutes.
+
+The apps offer New plans only once the server says it can send pushes to their kind
+(`push` in each group it returns), so they can go out before the server's push keys are stored.

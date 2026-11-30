@@ -247,6 +247,161 @@ test('changes, as the server makes them', () => {
   assert.deepEqual(s.plans2, []);
 });
 
+test('New plans works only where the app takes pushes and the server can send that kind; not knowing is not no', () => {
+  assert.equal(L.pushKind('a', { a: true, i: false }), 'a');
+  assert.equal(L.pushKind('i', { a: false, i: true }), 'i');
+  // The app hasn't said yet: unknown (null), which is not false.
+  assert.equal(L.pushKind(null, { a: true, i: true }), null);
+  assert.equal(L.pushKind(undefined, { a: true, i: true }), null);
+  // The server can't send to this kind (no key stored yet), is older and says nothing, or hasn't been heard.
+  assert.equal(L.pushKind('a', { a: false, i: true }), false);
+  assert.equal(L.pushKind('i', { old: true }), false);
+  assert.equal(L.pushKind('i', null), false);
+  assert.equal(L.pushKind('i', { i: 'yes' }), false);
+  // The app can't take pushes (no Firebase, no Play services, Apple said no).
+  assert.equal(L.pushKind(false, { a: true, i: true }), false);
+  assert.equal(L.pushKind('x', { x: true }), false);
+  // What a group says about pushes; a server too old to say.
+  assert.deepEqual(L.serverPush({ push: { a: true, i: false } }), { a: true, i: false });
+  assert.deepEqual(L.serverPush({ push: { a: 1, i: 'yes' } }), { a: false, i: false });
+  assert.deepEqual(L.serverPush({ group: {} }), { old: true });
+  assert.deepEqual(L.serverPush(null), { old: true });
+});
+
+test('a group is asked for with a tag naming its version and what the server can push', () => {
+  assert.equal(L.groupTag(7, { a: true, i: true }), '"7-ai"');
+  assert.equal(L.groupTag(7, { a: true, i: false }), '"7-a"');
+  assert.equal(L.groupTag(7, { a: false, i: true }), '"7-i"');
+  assert.equal(L.groupTag(7, { a: false, i: false }), '"7-0"');
+  assert.equal(L.groupTag(7, { a: false, i: false }, true), '"7-0"');
+  // Nothing heard from the server yet: no tag, so the whole group (and its push) comes back.
+  assert.equal(L.groupTag(7, null), null);
+  // A group the server doesn't have yet.
+  assert.equal(L.groupTag(0, { a: true, i: true }), null);
+  // A server too old to say: the plain version, as before; once each time the app is in front, no tag.
+  assert.equal(L.groupTag(7, { old: true }), '"7"');
+  assert.equal(L.groupTag(7, { old: true }, true), null);
+});
+
+test('a group gets the address only once the server has me in it and no joining is waiting', () => {
+  const cache = (seen, queue = [], version = 3) => ({ state: { group: { version }, seen }, queue });
+  assert.equal(L.deviceReady(cache(['m1', 'm2']), 'm1'), true);
+  assert.equal(L.deviceReady(cache(['m1'], [{ t: 'eve' }]), 'm1'), true);
+  assert.equal(L.deviceReady(cache(['m2']), 'm1'), false);
+  assert.equal(L.deviceReady(cache(['m1'], [{ t: 'member', id: 'm1', name: 'A' }]), 'm1'), false);
+  assert.equal(L.deviceReady(cache(['m1'], [], 0), 'm1'), false);
+  assert.equal(L.deviceReady({ state: { group: { version: 3 } }, queue: [] }, 'm1'), false);
+  assert.equal(L.deviceReady(null, 'm1'), false);
+  assert.equal(L.deviceReady(cache(['m1']), null), false);
+});
+
+test('New plans: the address goes to each group on its own, counts only when the server applied it, and is taken back when off', () => {
+  const day = 864e5, t0 = Date.UTC(2026, 11, 1), tok = { kind: 'a', token: 'tok-1', live: true }, yes = { device: true };
+  const groups = [{ id: 'g1', me: 'm1', ready: true }, { id: 'g2', me: 'm2', ready: true }];
+  const on = (g, m, token = 'tok-1', kind = 'a') => ({ g, op: { t: 'device', m, kind, token, on: true } });
+  const off = (g, m, token = 'tok-1') => ({ g, op: { t: 'device', m, kind: 'a', token, on: false } });
+  // Off, never sent: nothing.
+  assert.deepEqual(L.deviceOps(null, groups, false, tok, t0), { ops: [], rec: { sent: {} } });
+  // On, but the app hasn't said its address (or never will), or has let it go: nothing.
+  assert.deepEqual(L.deviceOps(null, groups, true, null, t0).ops, []);
+  assert.deepEqual(L.deviceOps(null, groups, true, { ...tok, live: false }, t0).ops, []);
+  // On with an address: one op for each group, with me in that group.
+  let r = L.deviceOps(null, groups, true, tok, t0);
+  assert.deepEqual(r.ops, [on('g1', 'm1'), on('g2', 'm2')]);
+  assert.deepEqual(r.rec, { sent: {} });
+  // Only an answer saying it was applied counts. A 200 without it (an older server,
+  // or one that ignored the op) or with device: false is not yet.
+  assert.deepEqual(L.deviceDone(r.rec, 'g1', r.ops[0].op, { group: {} }, t0), { sent: {} });
+  assert.deepEqual(L.deviceDone(r.rec, 'g1', r.ops[0].op, { device: false }, t0), { sent: {} });
+  assert.deepEqual(L.deviceDone(r.rec, 'g1', r.ops[0].op, null, t0), { sent: {} });
+  assert.deepEqual(L.deviceOps(r.rec, groups, true, tok, t0 + 1000).ops, r.ops);
+  // g1 applied; g2 not: only g2 goes again.
+  let rec = L.deviceDone(r.rec, 'g1', r.ops[0].op, yes, t0);
+  assert.deepEqual(rec, { sent: { g1: { m: 'm1', kind: 'a', token: 'tok-1', at: t0 } } });
+  assert.deepEqual(L.deviceOps(rec, groups, true, tok, t0 + day).ops, [on('g2', 'm2')]);
+  rec = L.deviceDone(rec, 'g2', r.ops[1].op, yes, t0);
+  // Nothing new: nothing sent, and nothing changed.
+  assert.deepEqual(L.deviceOps(rec, groups, true, tok, t0 + 13 * day), { ops: [], rec });
+  // 14 days on, or a clock set back: sent again.
+  assert.equal(L.deviceOps(rec, groups, true, tok, t0 + 14 * day).ops.length, 2);
+  assert.equal(L.deviceOps(rec, groups, true, tok, t0 - day).ops.length, 2);
+  // A new group, or a new me in a group: only that one.
+  assert.deepEqual(L.deviceOps(rec, [...groups, { id: 'g3', me: 'm3', ready: true }], true, tok, t0 + day).ops, [on('g3', 'm3')]);
+  assert.deepEqual(L.deviceOps(rec, [{ id: 'g1', me: 'mX', ready: true }, groups[1]], true, tok, t0 + day).ops, [on('g1', 'mX')]);
+  // A group not ready (not on the server yet, or me not in it yet): it waits.
+  assert.deepEqual(L.deviceOps(rec, [...groups, { id: 'g4', me: 'm4', ready: false }], true, tok, t0 + day).ops, []);
+  // A different address than the one recorded (a backup restored onto another phone):
+  // what was recorded is dropped without telling the server, and the new one registered.
+  r = L.deviceOps(rec, groups, true, { kind: 'a', token: 'tok-2', live: true }, t0 + day);
+  assert.deepEqual(r.ops, [on('g1', 'm1', 'tok-2'), on('g2', 'm2', 'tok-2')]);
+  assert.deepEqual(r.rec, { sent: {} });
+  // ...even when switched off: the old phone's address is never taken back from here.
+  assert.deepEqual(L.deviceOps(rec, groups, false, { kind: 'a', token: 'tok-2', live: false }, t0 + day), { ops: [], rec: { sent: {} } });
+  // A group left: forgotten here, nothing sent for it (the server drops it).
+  r = L.deviceOps(rec, [groups[1]], true, tok, t0 + day);
+  assert.deepEqual(r.ops, []);
+  assert.deepEqual(Object.keys(r.rec.sent), ['g2']);
+  // Off: every group the address went to is told, as the member it was sent as, open or not,
+  // with the address let go of or not yet heard again.
+  r = L.deviceOps(rec, [...groups, { id: 'g9', me: 'm9', ready: true }], false, { ...tok, live: false }, t0 + day);
+  assert.deepEqual(r.ops, [off('g1', 'm1'), off('g2', 'm2')]);
+  assert.deepEqual(L.deviceOps(rec, groups, false, null, t0 + day).ops, [off('g1', 'm1'), off('g2', 'm2')]);
+  // ...and keeps being told until the server has applied it: only g1 did.
+  rec = L.deviceDone(rec, 'g1', r.ops[0].op, yes, t0 + day);
+  rec = L.deviceDone(rec, 'g2', r.ops[1].op, { group: {} }, t0 + day);
+  assert.deepEqual(L.deviceOps(rec, groups, false, null, t0 + 2 * day).ops, [off('g2', 'm2')]);
+  rec = L.deviceDone(rec, 'g2', off('g2', 'm2').op, yes, t0 + 2 * day);
+  assert.deepEqual(rec, { sent: {} });
+  // A late answer about an older address never wipes out a newer one.
+  const newer = { sent: { g1: { m: 'm1', kind: 'a', token: 'tok-2', at: t0 } } };
+  assert.deepEqual(L.deviceDone(newer, 'g1', off('g1', 'm1').op, yes, t0), newer);
+  // The server says the group is gone: forgotten.
+  assert.deepEqual(L.deviceDone(newer, 'g1', null, null, t0), { sent: {} });
+  // A group without me in it never gets an address.
+  assert.deepEqual(L.deviceOps(null, [{ id: 'g1', me: null, ready: true }], true, tok, t0).ops, []);
+});
+
+test('the list the Android app looks in: up to 20 groups, the newest 100 plans each', () => {
+  assert.deepEqual(L.watchList([]), []);
+  const plans = Array.from({ length: 130 }, (_, i) => ({ id: 'p' + i }));
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: 'g' + i, me: 'm' + i, plans: i ? [] : plans }));
+  rows.splice(1, 0, { id: 'gx', me: null, plans });
+  const list = L.watchList(rows);
+  assert.equal(list.length, 20);
+  assert.equal(list[0].seen.length, 100);
+  assert.equal(list[0].seen[0], 'p30');
+  assert.equal(list[0].seen[99], 'p129');
+  assert.deepEqual(list[1], { id: 'g1', me: 'm1', seen: [] });
+  // No copy of a group yet: no plans known.
+  assert.deepEqual(L.watchList([{ id: 'g', me: 'm', plans: null }]), [{ id: 'g', me: 'm', seen: [] }]);
+});
+
+test('notifications are asked about once, only where New plans can work, over a group with nothing open on it', () => {
+  const base = { asked: false, push: true, board: true, busy: false, remind: false, plans: false };
+  assert.equal(L.askNotices(base), true);
+  assert.equal(L.askNotices({ ...base, asked: true }), false);
+  assert.equal(L.askNotices({ ...base, board: false }), false);
+  assert.equal(L.askNotices({ ...base, busy: true }), false);
+  // New plans can't work here yet (the app or the server says no): not asked, and so still
+  // to be asked the first time it can.
+  assert.equal(L.askNotices({ ...base, push: false }), false);
+  assert.equal(L.askNotices({ ...base, push: undefined }), false);
+  // The reminder already on: still asked, for New plans.
+  assert.equal(L.askNotices({ ...base, remind: true }), true);
+  assert.equal(L.askNotices({ ...base, plans: true }), true);
+  assert.equal(L.askNotices({ ...base, remind: true, plans: true }), false);
+});
+
+test('a new plan\'s notification words, which the Android app writes the same way', () => {
+  // The server's words: dayWhen, " at ", the short clock. app/src/test holds Kotlin to these same lines.
+  const when = (day, mins) => `${L.dayWhen(day)} at ${L.clock(mins, true)}`;
+  assert.equal(when('2026-12-11', 1140), 'Friday 11 December at 7 pm');
+  assert.equal(when('2026-12-05', 1170), 'Saturday 5 December at 7:30 pm');
+  assert.equal(when('2027-01-01', 720), 'Friday 1 January at 12 pm');
+  assert.equal(when('2026-12-07', 0), 'Monday 7 December at 12 am');
+  assert.equal(when('2026-12-06', 5), 'Sunday 6 December at 12:05 am');
+});
+
 test('a broken or missing week of evenings reads as no answers', () => {
   const s = group(['a'], { a: { '2026-11-30': 'ff' } });
   assert.equal(L.eves(s, 'a', '2026-11-30'), '-------');

@@ -4,7 +4,8 @@
 // It began as the file my apps share (APPS/app-store/shell/Shell.swift) and has
 // been cut down to what Muster does. It shows the bundled page in a web view,
 // opens the share sheet, gives a tick on taps, shows the Sunday reminder,
-// opens links in Safari or Mail, opens a group from a link or a reminder, and
+// opens links in Safari or Mail, opens a group (or a plan) from a link, a
+// reminder or a New plans push, and
 // keeps a copy of what the page has saved. A page can ask it for nothing else.
 import UIKit
 import WebKit
@@ -159,6 +160,7 @@ final class Shell: UIViewController, WKNavigationDelegate, WKScriptMessageHandle
                     "type": "info",
                     "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
                     "notifications": allowed,
+                    "push": Notices.push,
                 ])
             }
         case "share":
@@ -288,7 +290,17 @@ final class Pages: NSObject, WKURLSchemeHandler {
 }
 
 /// Notifications the phone shows by itself at a set time. No server involved.
+/// (New plans, which the server pushes, only says here whether it can work.)
 enum Notices {
+    /// iOS turned down this phone's request for a push address.
+    static var pushFailed = false
+
+    /// What the page is told about pushes: "i" while they can work here, false once they can't.
+    static var push: Any {
+        if pushFailed { return false }
+        return "i"
+    }
+
     static func allowed(_ done: @escaping (Bool) -> Void) {
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             let status = settings.authorizationStatus
@@ -342,8 +354,23 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         return scene
     }
 
-    // A reminder that comes due while the app is open still shows.
+    // New plans: the address for this phone's pushes, or none (then nothing is sent).
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        App.registered(deviceToken: deviceToken)
+    }
+
+    // No address: the page is told pushes can't work here, so New plans goes off and isn't offered.
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        Notices.pushFailed = true
+        Shell.current?.run("window.musterAsk && musterAsk()")
+    }
+
+    // A reminder that comes due while the app is open still shows, and so does a
+    // pushed New plans notification, which also has the page fetch the group now.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        if notification.request.trigger is UNPushNotificationTrigger {
+            DispatchQueue.main.async { App.woke() }
+        }
         completionHandler([.banner, .list, .sound])
     }
 

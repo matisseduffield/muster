@@ -1,6 +1,6 @@
 // Muster's server: a Cloudflare Worker with a D1 database (binding DB).
 //
-//   GET  /api/g/:id       the whole group: { group, members, marks, plans, eves, plans2 }
+//   GET  /api/g/:id       the whole group: { group, members, marks, plans, eves, plans2, push }
 //   POST /api/g/:id/ops   apply changes { ops: [...] }, answer with the group
 //   POST /api/g/:id/code  the group's join code: { code, until }
 //   POST /api/g/:id/delete  delete the group for everyone, at once
@@ -11,7 +11,8 @@
 //
 // There are no accounts: a group's 22-character random id is its link, and
 // anyone holding it can read and change the group. Responses carry the group's
-// version as an ETag, so polling an unchanged group costs a 304.
+// version (and what the server can push to) as an ETag, so polling an unchanged
+// group costs a 304.
 //
 // Deleting a group removes its people, answers, plans and codes and blanks its
 // row, leaving only the random id. The id stays so a phone holding queued
@@ -39,6 +40,9 @@
 //   { t: 'plan', id, by, text, day, mins, place?, note? }   a plan on a date, starting mins after midnight
 // The two kinds are kept in step: a weekend night answered one way shows the
 // other way too, and a plan made either way carries both its slot and its date.
+//   { t: 'device', m, kind, token, on }       a phone's push address for member m: kind 'a' Android, 'i' iPhone
+// A new plan is pushed to the other members' phones once the batch is saved.
+// Android gets a blank wake-up and asks what is new; iPhone gets the words.
 // Schema in schema.sql.
 
 // A live group always has a name, so a blank one marks a deleted group.
@@ -63,6 +67,20 @@ const CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
 const CODE_DAYS = 7;
 const GUESSES = 10;
 const HOUR = 60 * 60 * 1000;
+// Push addresses: a few per person per group, forgotten when not renewed for a while.
+const ANDROID_TOKEN = /^[A-Za-z0-9_:.-]{32,512}$/;
+const APPLE_TOKEN = /^[0-9A-Fa-f]{64,200}$/;
+const MAX_DEVICES = 5;
+const DEVICE_DAYS = 60;
+// At most this many new plans pushed from one batch, in at most this many requests
+// (Google's token swap counts as one), well inside the free plan's 50 per request.
+const MAX_NEWS = 3;
+const PUSH_BUDGET = 40;
+// New plans pushed at most this often: per maker in an hour, per group in a day.
+const MAKER_PUSHES = 3;
+const GROUP_PUSHES = 10;
+// When the last push address was registered, so ones registered in the same moment still have an order.
+let lastAt = 0;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -95,7 +113,7 @@ const fail = (status, error) => json({ error }, status);
 const dateKey = ms => new Date(ms).toISOString().slice(0, 10);
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
@@ -104,7 +122,7 @@ export default {
         const id = api[1];
         if (!ID.test(id)) return fail(404, 'No such group');
         if (request.method === 'GET' && !api[2]) return await getGroup(env, id, request);
-        if (request.method === 'POST' && api[2] === '/ops') return await applyOps(env, id, request);
+        if (request.method === 'POST' && api[2] === '/ops') return await applyOps(env, id, request, ctx);
         if (request.method === 'POST' && api[2] === '/code') return await groupCode(env, id);
         if (request.method === 'POST' && api[2] === '/delete') return await deleteGroup(env, id);
         return fail(405, 'Not allowed');
@@ -122,6 +140,17 @@ export default {
   },
   async scheduled(event, env) {
     const old = dateKey(Date.now() - KEEP_DAYS * DAY);
+    // Push addresses and counts first and on their own (before removed people are
+    // erased below), so a fault there never stops the rest of the clean-up.
+    await aside(env.DB, [
+      env.DB.prepare('DELETE FROM devices WHERE member_id IN (SELECT id FROM members WHERE removed = 1)'),
+      // Phones renew their push address every couple of weeks; one not renewed is gone.
+      env.DB.prepare('DELETE FROM devices WHERE at < ?').bind(Date.now() - DEVICE_DAYS * DAY),
+      env.DB.prepare('DELETE FROM pushes WHERE at < ?').bind(Date.now() - DAY),
+      // Left behind by a change that crossed a group's deletion: a deleted group keeps its row, blank.
+      env.DB.prepare(`DELETE FROM devices WHERE group_id NOT IN (SELECT id FROM groups WHERE ${LIVE})`),
+      env.DB.prepare(`DELETE FROM pushes WHERE group_id NOT IN (SELECT id FROM groups WHERE ${LIVE})`),
+    ]);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM marks WHERE week < ?').bind(old),
       // A week of evenings goes with its weekend: when its Friday is past keeping.
@@ -141,6 +170,13 @@ export default {
     ]);
   },
 };
+
+// Statements on the push tables, run apart from everything else: if they fail (say
+// the tables are not there yet), nothing else is lost. True when they were saved.
+async function aside(db, stmts) {
+  if (!stmts.length) return true;
+  try { await db.batch(stmts); return true; } catch (e) { console.error('push tables', e && e.message); return false; }
+}
 
 async function readGroup(env, id, now) {
   const from = dateKey(now - SHOW_DAYS * DAY);
@@ -206,20 +242,31 @@ async function readGroup(env, id, now) {
       const when = p.day ? { day: p.day, mins: p.mins } : slotWhen(p.week, goodSlot(p.slot) ? p.slot : 0);
       return { id: p.id, day: when.day, mins: when.mins, text: p.text, place: p.place || '', note: p.note || '', by: p.by_id, at: p.created_at, rsvp: byPlan[p.id] || {}, late: lates[p.id] || {} };
     }),
+    // Whether this server can push to each kind of phone: Android, iPhone. Only yes or no.
+    push: { a: pushFlag(env).includes('a'), i: pushFlag(env).includes('i') },
   };
 }
 
-const sameTag = (a, b) => !!a && a.replace(/^W\//, '') === b;
+// A group's tag is its version and what this server can push to: "12-ai", "12-a",
+// "12-i" or "12-0". A tag of the version alone (from older pages and apps) is
+// checked on the version alone, as before, so a change in push is only told to
+// those that ask about it.
+const pushFlag = env => (googleAccount(env) ? 'a' : '') + (appleReady(env) ? 'i' : '') || '0';
+const groupTag = (env, version) => `"${version}-${pushFlag(env)}"`;
+function sameTag(asked, env, version) {
+  const m = typeof asked === 'string' && asked.replace(/^W\//, '').match(/^"(\d+)(?:-(ai|a|i|0))?"$/);
+  return !!m && m[1] === String(version) && (m[2] === undefined || m[2] === pushFlag(env));
+}
 
 async function getGroup(env, id, request) {
   const head = await env.DB.prepare(`SELECT version FROM groups WHERE id = ? AND ${LIVE}`).bind(id).first();
   if (!head) return fail(404, 'No such group');
-  if (sameTag(request.headers.get('If-None-Match'), `"${head.version}"`)) {
-    return new Response(null, { status: 304, headers: { ETag: `"${head.version}"`, ...CORS, ...PRIVATE } });
+  if (sameTag(request.headers.get('If-None-Match'), env, head.version)) {
+    return new Response(null, { status: 304, headers: { ETag: groupTag(env, head.version), ...CORS, ...PRIVATE } });
   }
   const group = await readGroup(env, id, Date.now());
   if (!group) return fail(404, 'No such group');
-  return json(group, 200, { ETag: `"${group.group.version}"` });
+  return json(group, 200, { ETag: groupTag(env, group.group.version) });
 }
 
 function randomCode() {
@@ -318,6 +365,7 @@ async function deleteGroup(env, id) {
     db.prepare('DELETE FROM codes WHERE group_id = ?').bind(id),
     db.prepare("UPDATE groups SET name = '', version = 0, created_at = ?, updated_at = ? WHERE id = ?").bind(now, now, id),
   ]);
+  await aside(db, [db.prepare('DELETE FROM devices WHERE group_id = ?').bind(id), db.prepare('DELETE FROM pushes WHERE group_id = ?').bind(id)]);
   return json({ deleted: true });
 }
 
@@ -365,7 +413,7 @@ function daySlot(day, mins) {
   return 9;
 }
 
-async function applyOps(env, id, request) {
+async function applyOps(env, id, request, ctx) {
   const raw = await request.text();
   if (raw.length > MAX_BODY) return fail(413, 'Too much at once');
   let body;
@@ -386,6 +434,13 @@ async function applyOps(env, id, request) {
   const plans = new Map(pl.results.map(p => [p.id, !p.deleted]));
   const live = map => [...map.values()].filter(Boolean).length;
   const out = [];
+  // Plans this batch makes (ids not seen before), to push. Push addresses go in a
+  // batch of their own, in order, after the rest: they change nothing in the group
+  // (so no new version), and if they fail the rest is still saved.
+  const fresh = [];
+  const side = [];
+  // Whether every push address sent was taken (null when none was sent).
+  let device = null;
   // One weekend slot, as a mark op sets it.
   const setMark = (m, w, i, v) => db.prepare(
     'INSERT INTO marks (member_id, week, group_id, slots, updated_at) VALUES (?, ?, ?, ?, ?) ' +
@@ -436,6 +491,7 @@ async function applyOps(env, id, request) {
           db.prepare('DELETE FROM rsvp_late WHERE member_id = ? AND group_id = ?').bind(op.id, id),
           db.prepare('DELETE FROM rsvps WHERE member_id = ? AND group_id = ?').bind(op.id, id),
           db.prepare('DELETE FROM members WHERE id = ? AND group_id = ?').bind(op.id, id));
+        side.push(db.prepare('DELETE FROM devices WHERE member_id = ? AND group_id = ?').bind(op.id, id));
         members.delete(op.id);
         continue;
       }
@@ -478,6 +534,7 @@ async function applyOps(env, id, request) {
         `ON CONFLICT(id) DO UPDATE SET week = excluded.week, slot = CASE WHEN ${stays} THEN plans.slot ELSE excluded.slot END, ` +
         `mask = CASE WHEN ${stays} THEN plans.mask ELSE 0 END, text = excluded.text, deleted = 0, updated_at = excluded.updated_at WHERE group_id = excluded.group_id`
       ).bind(op.id, id, week, slot, text, op.by, now, now));
+      if (!plans.has(op.id)) fresh.push(op.id);
       plans.set(op.id, true);
     } else if (op.t === 'plan') {
       if (!isId(op.id)) continue;
@@ -502,6 +559,7 @@ async function applyOps(env, id, request) {
         'INSERT INTO plans (id, group_id, week, slot, mask, text, by_id, deleted, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?) ' +
         'ON CONFLICT(id) DO UPDATE SET week = excluded.week, slot = excluded.slot, mask = excluded.mask, text = excluded.text, deleted = 0, updated_at = excluded.updated_at WHERE group_id = excluded.group_id'
       ).bind(op.id, id, op.w, slot, mask, text, op.by, now, now));
+      if (!plans.has(op.id)) fresh.push(op.id);
       plans.set(op.id, true);
     } else if (op.t === 'rsvp') {
       if (!plans.get(op.p) || !members.get(op.m)) continue;
@@ -522,6 +580,26 @@ async function applyOps(env, id, request) {
         out.push(db.prepare('DELETE FROM rsvps WHERE plan_id = ? AND member_id = ? AND group_id = ?').bind(op.p, op.m, id));
         out.push(db.prepare('DELETE FROM rsvp_late WHERE plan_id = ? AND member_id = ? AND group_id = ?').bind(op.p, op.m, id));
       }
+    } else if (op.t === 'device') {
+      const shape = op.kind === 'a' ? ANDROID_TOKEN : op.kind === 'i' ? APPLE_TOKEN : null;
+      const good = !!members.get(op.m) && !!shape && typeof op.token === 'string' && shape.test(op.token);
+      device = device !== false && good;
+      if (!good) continue;
+      const token = op.kind === 'i' ? op.token.toLowerCase() : op.token;
+      if (op.on === true) {
+        // Added or renewed (and moved to this person if someone else here had it),
+        // then only their newest few are kept. Each one registered is a moment newer than the last.
+        lastAt = Math.max(now, lastAt + 1);
+        side.push(
+          db.prepare(
+            'INSERT INTO devices (token, group_id, member_id, kind, at) VALUES (?, ?, ?, ?, ?) ' +
+            'ON CONFLICT(token, group_id) DO UPDATE SET member_id = excluded.member_id, kind = excluded.kind, at = excluded.at'
+          ).bind(token, id, op.m, op.kind, lastAt),
+          db.prepare('DELETE FROM devices WHERE group_id = ? AND member_id = ? AND token NOT IN (SELECT token FROM devices WHERE group_id = ? AND member_id = ? ORDER BY at DESC LIMIT ?)')
+            .bind(id, op.m, id, op.m, MAX_DEVICES));
+      } else {
+        side.push(db.prepare('DELETE FROM devices WHERE token = ? AND group_id = ?').bind(token, id));
+      }
     }
   }
 
@@ -530,8 +608,229 @@ async function applyOps(env, id, request) {
     out.push(db.prepare('UPDATE groups SET version = version + 1, updated_at = ? WHERE id = ?').bind(now, id));
     await db.batch(out);
   }
+  if (!await aside(db, side) && device !== null) device = false;
+  // Pushed after the answer, so a slow or failing push never holds up or fails the changes.
+  if (fresh.length) {
+    const job = notify(env, id, fresh.slice(0, MAX_NEWS)).catch(e => console.error('push failed', e && e.message));
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job);
+  }
   const group = await readGroup(env, id, now);
-  return json(group, 200, { ETag: `"${group.group.version}"` });
+  // Only when push addresses were sent: true when all of them were taken and saved.
+  if (device !== null) group.device = device;
+  return json(group, 200, { ETag: groupTag(env, group.group.version) });
+}
+
+// ---- Push ----
+// A new plan goes to the phones of everyone else in the group who asked for it.
+// Android: a blank message through Google (FCM) that only wakes the app, which then
+// reads the group and writes the notification itself, so Google never sees a plan.
+// iPhone: an alert through Apple (APNs) with the words. Secrets (set with wrangler,
+// never written here): FCM_KEY, a Google service account's JSON; APNS_KEY, the .p8
+// key's text, with APNS_KEY_ID. Without them that kind is skipped. The Apple team
+// comes from APPLE_LINKS above, unless APNS_TEAM_ID is set.
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// "7 pm", "7:30 pm", "12 pm" for noon, "12 am" for midnight.
+function clockWords(mins) {
+  const h = Math.floor(mins / 60), m = mins % 60, h12 = (h + 11) % 12 + 1;
+  return `${h12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`;
+}
+// What the notification says. The Android app builds the same words itself.
+// Text that ends a sentence itself is followed by a space, anything else by a comma.
+function planWords(name, text, day, mins) {
+  text = text.trim();
+  return {
+    title: `${name} made a plan`,
+    body: `${text}${/[.!?]$/.test(text) ? ' ' : ', '}${WEEKDAYS[weekday(day)]} ${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]} at ${clockWords(mins)}. Can you make it?`,
+  };
+}
+
+const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const textBytes = s => new TextEncoder().encode(s);
+// A PEM key's body as bytes. Escaped line breaks (as a key pasted from JSON has) are taken too.
+const pemBytes = pem => Uint8Array.from(atob(pem.replace(/-----[^-]+-----|\\n|\s/g, '')), c => c.charCodeAt(0));
+async function signJwt(header, claims, key, algo) {
+  const head = b64url(textBytes(JSON.stringify(header))) + '.' + b64url(textBytes(JSON.stringify(claims)));
+  return head + '.' + b64url(await crypto.subtle.sign(algo, key, textBytes(head)));
+}
+
+// Kept between requests while the Worker stays warm. Each remembers which secret it came from.
+let googleAuth = null; // { from, token, until }
+let appleAuth = null; // { from, jwt, made }
+
+function googleAccount(env) {
+  try {
+    const sa = JSON.parse(env.FCM_KEY);
+    if (sa && typeof sa.project_id === 'string' && typeof sa.client_email === 'string' && typeof sa.private_key === 'string') return sa;
+  } catch {}
+  return null;
+}
+
+// Google's access token: a signed request swapped for one good for an hour, renewed a few minutes early.
+const googleKept = env => !!googleAuth && googleAuth.from === env.FCM_KEY && googleAuth.until > Date.now() + 5 * 60 * 1000;
+async function googleToken(env, sa) {
+  const now = Date.now();
+  if (googleKept(env)) return googleAuth.token;
+  const key = await crypto.subtle.importKey('pkcs8', pemBytes(sa.private_key), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const iat = Math.floor(now / 1000);
+  const assertion = await signJwt({ alg: 'RS256', typ: 'JWT' }, {
+    iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging',
+    aud: 'https://oauth2.googleapis.com/token', iat, exp: iat + 3600,
+  }, key, { name: 'RSASSA-PKCS1-v1_5' });
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }).toString(),
+  });
+  if (!res.ok) throw new Error('Google token ' + res.status);
+  const got = await res.json();
+  if (!got || typeof got.access_token !== 'string') throw new Error('Google token missing');
+  googleAuth = { from: env.FCM_KEY, token: got.access_token, until: now + (Number(got.expires_in) || 3600) * 1000 };
+  return googleAuth.token;
+}
+
+// The team is the part of the app's id before the first dot; APNS_TEAM_ID, when set, is used instead.
+const APPLE_TEAM = APPLE_LINKS.applinks.details[0].appIDs[0].split('.')[0];
+const appleTeam = env => env.APNS_TEAM_ID || APPLE_TEAM;
+const appleReady = env => !!(env.APNS_KEY && env.APNS_KEY_ID);
+// Apple's token: made at most every 45 minutes (Apple refuses one renewed within 20, or older than 60).
+async function appleToken(env) {
+  const now = Date.now(), from = env.APNS_KEY_ID + ' ' + appleTeam(env) + ' ' + env.APNS_KEY;
+  if (appleAuth && appleAuth.from === from && appleAuth.made > now - 45 * 60 * 1000) return appleAuth.jwt;
+  const key = await crypto.subtle.importKey('pkcs8', pemBytes(env.APNS_KEY), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const jwt = await signJwt({ alg: 'ES256', kid: env.APNS_KEY_ID }, { iss: appleTeam(env), iat: Math.floor(now / 1000) }, key, { name: 'ECDSA', hash: 'SHA-256' });
+  appleAuth = { from, jwt, made: now };
+  return jwt;
+}
+
+async function readError(res) {
+  try { return await res.json(); } catch { return null; }
+}
+
+// One blank wake-up per phone. Returns the addresses Google says are dead.
+async function sendAndroid(env, sa, tokens) {
+  const auth = await googleToken(env, sa);
+  const url = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/messages:send`;
+  const dead = [];
+  let mismatch = false;
+  await Promise.allSettled(tokens.map(async token => {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: { token, android: { priority: 'HIGH' }, data: { w: '1' } } }),
+    });
+    if (res.ok) return;
+    const err = await readError(res);
+    const message = (err && err.error && err.error.message) || '';
+    // Gone, or not a token at all.
+    if (res.status === 404 || (res.status === 400 && /token/i.test(message))) dead.push(token);
+    else if (res.status === 401) googleAuth = null;
+    // Made for another Firebase project: most likely the wrong key is stored here, so
+    // nothing is deleted (that would wipe every Android address); it is said once per send.
+    else if (res.status === 403 && JSON.stringify(err || '').includes('SENDER_ID_MISMATCH')) mismatch = true;
+  }));
+  if (mismatch) console.error('push: FCM says SENDER_ID_MISMATCH; check that FCM_KEY is for the same Firebase project as the app');
+  return dead;
+}
+
+// One alert per plan per phone. Returns the addresses Apple says are dead.
+async function sendApple(env, sends) {
+  const jwt = await appleToken(env);
+  const dead = new Set();
+  await Promise.allSettled(sends.map(async ({ token, payload }) => {
+    const res = await fetch(`https://api.push.apple.com/3/device/${token}`, {
+      method: 'POST',
+      headers: {
+        authorization: 'bearer ' + jwt,
+        'apns-topic': 'com.matisseduffield.muster',
+        'apns-push-type': 'alert',
+        'apns-priority': '10',
+        'apns-expiration': String(Math.floor(Date.now() / 1000) + 24 * 60 * 60),
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) return;
+    const reason = ((await readError(res)) || {}).reason;
+    if (res.status === 410 || (res.status === 400 && (reason === 'BadDeviceToken' || reason === 'DeviceTokenNotForTopic'))) dead.add(token);
+    else if (res.status === 403 && (reason === 'ExpiredProviderToken' || reason === 'InvalidProviderToken')) appleAuth = null;
+  }));
+  return [...dead];
+}
+
+// The new plans from one batch, to the phones of everyone in the group but their maker.
+async function notify(env, id, fresh) {
+  const sa = googleAccount(env), apple = appleReady(env);
+  if (!sa && !apple) return;
+  const db = env.DB;
+  const [pl, dv] = await db.batch([
+    // Only plans saved in this group, still live, whose maker is still here.
+    db.prepare(
+      'SELECT p.id, p.week, p.slot, p.text, p.by_id, x.day, x.mins, m.name FROM plans p ' +
+      'LEFT JOIN plan_more x ON x.plan_id = p.id AND x.group_id = p.group_id ' +
+      'JOIN members m ON m.id = p.by_id AND m.group_id = p.group_id AND m.removed = 0 ' +
+      `WHERE p.group_id = ? AND p.deleted = 0 AND p.id IN (${fresh.map(() => '?').join(', ')})`
+    ).bind(id, ...fresh),
+    db.prepare(
+      'SELECT d.token, d.kind, d.member_id FROM devices d JOIN members m ON m.id = d.member_id AND m.group_id = d.group_id AND m.removed = 0 ' +
+      'WHERE d.group_id = ? ORDER BY d.at DESC'
+    ).bind(id),
+  ]);
+  const found = new Map(pl.results.map(p => [p.id, p]));
+  // The server knows no time zone, so a plan is past once its day is before yesterday in UTC.
+  const now = Date.now(), past = dateKey(now - DAY);
+  const made = fresh.filter(pid => found.has(pid)).map(pid => {
+    const p = found.get(pid);
+    // A plan from an older app has its date and time from its slot, as plans2 shows it.
+    const when = p.day && goodMins(p.mins) ? { day: p.day, mins: p.mins } : slotWhen(p.week, goodSlot(p.slot) ? p.slot : 0);
+    return { id: p.id, by: p.by_id, day: when.day, words: planWords(p.name, p.text, when.day, when.mins) };
+  });
+  // Only phones of a kind this server can push to; and a plan with nobody to tell
+  // (no such phone but its maker's) is not counted against the limits below.
+  const phones = dv.results.filter(d => (d.kind === 'a' && sa) || (d.kind === 'i' && apple));
+  const due = made.filter(p => p.day >= past && phones.some(d => d.member_id !== p.by));
+  if (!due.length) return;
+  // Anyone with the link can make plans in anyone's name, so a group's phones are not
+  // left to buzz without end: each plan is counted only while its maker has had fewer
+  // than MAKER_PUSHES in the last hour and the group fewer than GROUP_PUSHES in the
+  // last day. Counted and checked in one statement each, so two batches at once
+  // can't both slip through. If the count can't be kept, nothing is sent.
+  const counted = await db.batch(due.map(p => db.prepare(
+    'INSERT INTO pushes (group_id, member_id, at) SELECT ?, ?, ? WHERE ' +
+    '(SELECT COUNT(*) FROM pushes WHERE group_id = ? AND member_id = ? AND at > ?) < ? AND ' +
+    '(SELECT COUNT(*) FROM pushes WHERE group_id = ? AND at > ?) < ?'
+  ).bind(id, p.by, now, id, p.by, now - HOUR, MAKER_PUSHES, id, now - DAY, GROUP_PUSHES)));
+  const plans = due.filter((p, k) => counted[k].meta && counted[k].meta.changes);
+  if (!plans.length) return;
+  // The budget is spent on every Android phone once (after Google's token, when it
+  // has to be fetched), then on iPhone alerts plan by plan. The rest is not sent.
+  const jobs = [];
+  let left = PUSH_BUDGET;
+  if (sa) {
+    const all = dv.results.filter(d => d.kind === 'a' && plans.some(p => p.by !== d.member_id)).map(d => d.token);
+    const swap = googleKept(env) ? 0 : 1;
+    const tokens = all.slice(0, Math.max(0, left - swap));
+    if (tokens.length) {
+      left -= swap + tokens.length;
+      jobs.push(sendAndroid(env, sa, tokens));
+    }
+  }
+  if (apple) {
+    const sends = [];
+    for (const p of plans) for (const d of dv.results) {
+      if (d.kind !== 'i' || d.member_id === p.by || sends.length >= left) continue;
+      sends.push({ token: d.token, payload: { aps: { alert: p.words, sound: 'default' }, open: '/g/' + id, plan: p.id } });
+    }
+    if (sends.length) jobs.push(sendApple(env, sends));
+  }
+  const dead = [];
+  for (const r of await Promise.allSettled(jobs)) {
+    if (r.status === 'fulfilled') dead.push(...r.value);
+    else console.error('push failed', r.reason && r.reason.message);
+  }
+  // A dead address is dead in every group it was given to.
+  if (dead.length) await db.batch(dead.map(t => db.prepare('DELETE FROM devices WHERE token = ?').bind(t)));
 }
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', woff2: 'font/woff2', svg: 'image/svg+xml', png: 'image/png' };

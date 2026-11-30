@@ -246,8 +246,9 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 .cnt[aria-pressed="true"] > i { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
 .mine > i { color: var(--on-accent); box-shadow: inset 0 0 0 1.5px var(--line); }
 .mine.on > i { background: var(--free); box-shadow: none; }
+.mine.no > i { background: rgba(255, 138, 122, .16); color: var(--danger); box-shadow: none; }
 .mine > i svg { opacity: 0; transition: opacity .15s ease; }
-.mine.on > i svg { opacity: 1; }
+.mine.on > i svg, .mine.no > i svg { opacity: 1; }
 .mine:disabled > i { opacity: .38; }
 .who { align-self: stretch; display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
 .who-cap { font-size: .8125rem; font-weight: 600; color: var(--accent); }
@@ -287,6 +288,7 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 @keyframes dim { from { opacity: 0; } }
 .grab { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--line); flex: none; }
 .bs-t { font-size: 1.25rem; font-weight: 600; text-align: center; }
+.bs-p { align-self: center; max-width: 300px; margin: -6px 0 4px; text-align: center; font-size: .9375rem; line-height: 1.4; color: var(--muted); }
 .grow { width: 100%; padding: 16px; border: 0; border-radius: 20px; background: var(--raised); color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; text-decoration: none; }
 .grow.cur { box-shadow: inset 0 0 0 2px var(--accent); }
 .grow b { max-width: 100%; font-size: 1.5rem; font-weight: 600; line-height: 1.75rem; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -392,6 +394,7 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 .ed { min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .ed i { width: min(44px, 100%); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 1.0625rem; font-weight: 600; background: var(--idle); color: var(--muted); transition: background-color .2s ease; }
 .ed.on i { background: var(--free); color: var(--on-accent); }
+.ed.no i { background: rgba(255, 138, 122, .16); color: var(--danger); }
 .ed.now i { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px rgba(156, 138, 255, .6), 0 0 20px 3px rgba(156, 138, 255, .45); }
 .ed span { font-size: .75rem; color: var(--faint); }
 .ed.now span { font-weight: 600; color: var(--accent); }
@@ -415,7 +418,7 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 <div id="app"></div>
 <div id="sheet"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="lib.js?v=4"></script>
+<script src="lib.js?v=5"></script>
 <!-- ios:cut -->
 <script>
 if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -464,6 +467,10 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   const TUNE = sv('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>');
   const SHUT = sv('<path d="M6 6l12 12M18 6L6 18"/>');
   const TICK = sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 20, 2.4);
+  const CROSS = sv('<path d="M7 7l10 10M17 7L7 17"/>', 20, 2.4);
+  // An evening's answer, in words and as a class; and the next one a tap gives.
+  const SAID = { f: "you're free", n: "you're not free", '-': 'no answer' }, MARK = { f: ' on', n: ' no', '-': '' };
+  const turn = v => v === 'f' ? 'n' : v === 'n' ? '-' : 'f';
   const PLUS = sv('<path d="M12 5v14M5 12h14"/>', 24), MINUS = sv('<path d="M5 12h14"/>', 24);
   const PEN = sv('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', 20);
   const ADD = sv('<path d="M12 5v14M5 12h14"/>');
@@ -499,12 +506,30 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   // The weekly reminder. The phone shows it by itself: on Sunday at 6 pm, for each
   // week ahead whose evenings you haven't all marked in one of your groups.
   const remindOn = () => !!ls.get('muster.remind', false);
+  // New plans: a notification when someone in one of your groups makes a plan.
+  // The server sends it, to the address this phone gives each group.
+  const plansOn = () => !!ls.get('muster.plans', false);
   // Notifications were refused: only the phone's Settings can turn them back on.
-  let remindBlocked = false;
+  let blocked = false;
+  // What notifications were asked for: the reminder, New plans, or both. They go
+  // on once the phone allows them, here or later in Settings.
+  const wanted = new Set();
+  function turnOn() {
+    if (!wanted.size) wanted.add('remind');
+    // New plans only goes on where it can work.
+    if (!pushKind()) wanted.delete('plans');
+    for (const k of wanted) ls.set('muster.' + k, true);
+    wanted.clear();
+    schedule();
+  }
   let planned = '';
   function schedule() {
     /* ios:cut */
     if (!shell) return;
+    /* ios:end */
+    pushSync();
+    /* ios:cut */
+    sendWatch();
     /* ios:end */
     const items = [], now = Date.now(), first = L.weekKey(new Date());
     if (remindOn()) {
@@ -523,6 +548,123 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     tell({ type: 'notify', items });
   }
 
+  // Whether New plans can work on this phone: the app says it can take pushes
+  // ('a' or 'i'), and the server says it can send them (`push` in each group it
+  // returns; an older server has none, which is no). Not knowing yet (the app
+  // hasn't said) is not no: nothing is done until it has. While either says no,
+  // the offer is hidden and nothing is sent, but New plans stays as it was and
+  // so does what was registered; it carries on when both say yes again.
+  let shellPush = null;
+  const pushKind = () => L.pushKind(shellPush, ls.get('muster.server', null));
+  function serverSaid(got) {
+    const now = L.serverPush(got);
+    if (JSON.stringify(now) === JSON.stringify(ls.get('muster.server', null))) return;
+    ls.set('muster.server', now);
+    schedule(); renderSheet(true); maybeAsk();
+  }
+  // New plans switched off, or notifications no longer allowed: each group is
+  // told to forget this phone's address, and the app lets go of it.
+  function plansOff() {
+    ls.set('muster.plans', false);
+    if (pushTok) pushTok.live = false;
+    tokenAsked = false;
+    tell({ type: 'pushOff' });
+  }
+
+  // This phone's address for pushes ({ kind, token, live }), asked of the app
+  // while New plans is on. The app answers when it has one (and again if it
+  // changes), or never.
+  let pushTok = null, tokenAsked = false;
+  // Groups being told now; groups the server says are gone (left to their own
+  // sync); and groups whose last try didn't take, not tried again until the app
+  // is back in front or online, or a minute has passed.
+  const telling = new Set(), noGroup = new Set(), later = new Map();
+  const TELL_WAIT = 15000, TELL_AGAIN = 60000;
+  function pushSync() {
+    /* ios:cut */
+    if (!shell) return;
+    /* ios:end */
+    const kind = pushKind();
+    if (!kind) return;
+    const on = plansOn(), rec = ls.get('muster.push', null), now = Date.now();
+    if (on && !(pushTok && pushTok.live) && !tokenAsked) { tokenAsked = true; tell({ type: 'pushToken' }); }
+    if (!on && !rec) return;
+    const groups = saved.filter(g => !noGroup.has(g.id)).map(g => ({ id: g.id, me: g.me, ready: L.deviceReady(ls.get('muster.g.' + g.id, null), g.me) }));
+    const r = L.deviceOps(rec, groups, on, pushTok && pushTok.kind === kind ? pushTok : null, now);
+    keepSent(r.rec);
+    for (const { g, op } of r.ops) if (!(later.get(g) > now)) tellGroup(g, op);
+  }
+  function keepSent(rec) {
+    if (rec && Object.keys(rec.sent).length) ls.set('muster.push', rec); else ls.del('muster.push');
+  }
+  // Each address change goes to its group on its own, never queued behind the
+  // group's other changes, and counts only when the server answers that it
+  // applied it. One that doesn't take goes again later; one that hangs is given
+  // up after 15 seconds.
+  async function tellGroup(id, op) {
+    if (telling.has(id)) return;
+    telling.add(id);
+    let got = null, gone = false;
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), TELL_WAIT);
+    try {
+      const res = await fetch(`${API}/api/g/${id}/ops`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: [op] }), signal: stop.signal });
+      if (res.status === 200) got = await res.json();
+      else if (res.status === 404 && (await res.json().catch(() => ({}))).error === 'No such group') gone = true;
+    } catch (e) {}
+    clearTimeout(timer);
+    telling.delete(id);
+    if (gone) { noGroup.add(id); keepSent(L.deviceDone(ls.get('muster.push', null), id, null, null, Date.now())); return; }
+    if (got) serverSaid(got);
+    if (!got || got.device !== true) { later.set(id, Date.now() + TELL_AGAIN); return; }
+    later.delete(id);
+    keepSent(L.deviceDone(ls.get('muster.push', null), id, op, got, Date.now()));
+    // Switched on or off meanwhile: what is still owed goes now.
+    pushSync();
+  }
+  /* ios:cut */
+
+  // The Android app's list of groups to look in when a new plan wakes it, sent
+  // when it changes. (The iPhone app is sent each plan whole, so needs no list.)
+  let watched = '';
+  function sendWatch() {
+    // The app hasn't said yet whether it can take pushes: nothing to tell it.
+    if (pushKind() === null) return;
+    const groups = plansOn() && pushKind() ? L.watchList(saved.map(g => { const c = ls.get('muster.g.' + g.id, null); return { id: g.id, me: g.me, plans: c && c.state && c.state.plans2 }; })) : [];
+    const next = JSON.stringify(groups);
+    if (next === watched) return;
+    watched = next;
+    tell({ type: 'watch', groups });
+  }
+  /* ios:end */
+
+  // A tapped notification about a plan opens the plan's page, once its group is
+  // here. A plan not here yet is looked for again after syncing; if it still
+  // isn't (deleted, say), the group shows.
+  let wantPlan = null;
+  function openWanted(synced) {
+    const w = wantPlan;
+    if (!w) return;
+    if (!G || G.id !== w.g) { wantPlan = null; return; }
+    if (view === 'board' && planOf(w.p)) {
+      wantPlan = null;
+      if (!(top() && top().kind === 'plan' && top().id === w.p)) openSheet({ kind: 'plan', id: w.p });
+      return;
+    }
+    if (synced) wantPlan = null;
+  }
+
+  // Notifications are asked about once: as the welcome's last step, or for someone
+  // who had a group before, as a sheet the next time a group opens.
+  function maybeAsk() {
+    /* ios:cut */
+    if (!shell) return;
+    /* ios:end */
+    const s = { asked: ls.get('muster.asked', false), push: !!pushKind(), board: view === 'board', busy: !!(ui.stack.length || wantPlan || finishing), remind: remindOn(), plans: plansOn() };
+    if (!L.askNotices(s)) return;
+    ls.set('muster.asked', true);
+    openSheet({ kind: 'ask' });
+  }
+
   // Changes go a slice at a time, so a long list made offline never asks too much of one request.
   const SLICE = 40;
   // The app gives the page a little longer to send when it goes out of sight.
@@ -538,6 +680,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   let busy = false, fails = 0, again = 0;
   // Groups being left: nothing is fetched for one until the server has answered.
   const leaving = new Set();
+  // Groups fetched whole once since the app was last in front (lib.js groupTag).
+  const probed = new Set();
   async function sync() {
     if (!G || !G.id || busy || leaving.has(G.id)) return;
     const g = G;
@@ -547,7 +691,11 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     try {
       const sending = g.queue.slice(0, SLICE);
       // A copy kept by the page before evenings existed has none: it is fetched whole, never "unchanged".
-      const tag = g.state && g.state.group.version && g.state.eves ? { 'If-None-Match': `"${g.state.group.version}"` } : {};
+      // The tag also names what the server last said it can push (lib.js groupTag).
+      const probe = !sending.length && !probed.has(g.id);
+      if (probe) probed.add(g.id);
+      const etag = g.state && g.state.eves ? L.groupTag(g.state.group.version, ls.get('muster.server', null), probe) : null;
+      const tag = etag ? { 'If-None-Match': etag } : {};
       const res = sending.length
         ? await fetch(`${API}/api/g/${g.id}/ops`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: sending }) })
         : await fetch(`${API}/api/g/${g.id}`, { cache: 'no-store', headers: tag });
@@ -556,6 +704,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         ok = true;
       } else if (res.ok) {
         const got = await res.json();
+        serverSaid(got);
         // Who the server itself had, before this phone's own changes go on top: someone only
         // added here (a join the server turned away, say) was never in, so is not removed.
         const seen = got.members.map(m => m.id);
@@ -587,6 +736,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     g.offline = !ok;
     if (ok) { fails = 0; g.failed = false; } else { fails = Math.min(fails + 1, 5); again = setTimeout(sync, 1500 * 2 ** fails); }
     refresh(was !== g.offline);
+    openWanted(true);
+    maybeAsk();
     if (ok && g.queue.length) sync();
   }
 
@@ -602,7 +753,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   setInterval(() => { if (!document.hidden && G) sync(); }, 20000);
   setInterval(() => { if (!document.hidden) refresh(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && G) { sync(); refresh(); } });
-  window.addEventListener('online', () => sync());
+  window.addEventListener('online', () => { sync(); later.clear(); pushSync(); });
 
   // ---- Which screen ----
   // First run is a few steps at "/", each an entry in the phone's history (state.step), so
@@ -627,6 +778,12 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       }
     } else {
       const id = m[1], s = saved.find(x => x.id === id), c = ls.get('muster.g.' + id, null);
+      // From a tapped notification: /g/<group>?plan=<plan>. The address keeps only the group.
+      if (location.search) {
+        const p = new URLSearchParams(location.search).get('plan');
+        wantPlan = p && /^[A-Za-z0-9_-]{22}$/.test(p) ? { g: id, p } : null;
+        history.replaceState(history.state, '', '/g/' + id);
+      }
       G = { id, me: s ? s.me : null, state: c ? c.state : null, queue: c && c.queue ? c.queue : [] };
       if (s) ls.set('muster.last', id);
       sync();
@@ -636,6 +793,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     render();
     renderSheet();
     window.scrollTo(0, 0);
+    openWanted(false);
+    maybeAsk();
   }
   // The group a join code leads to.
   async function find(code) {
@@ -654,9 +813,15 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   }
   // A form that led somewhere gives up its place, so Back doesn't return to it.
   function go(to, swap) { history[swap ? 'replaceState' : 'pushState'](null, '', to); path = location.pathname; route(); }
-  function toStep(s, to = '/') {
-    history.pushState({ step: s, fd: (st().fd || 0) + 1 }, '', to); path = location.pathname;
+  function toStep(s, to = '/', more = {}) {
+    history.pushState({ step: s, fd: (st().fd || 0) + 1, ...more }, '', to); path = location.pathname;
     route();
+  }
+  // In a group, made or joined: in the apps, the welcome asks about notifications
+  // first, the one time it ever does. Then the group, as finish() leaves it.
+  function joined(ask) {
+    if (/* ios:cut */shell && /* ios:end */pushKind() && !ls.get('muster.asked', false)) { ls.set('muster.asked', true); return toStep(4, '/g/' + G.id, { ask }); }
+    finish(ask);
   }
   // A flow is over: back to where it began, which becomes the group, with its evenings asked for.
   let finishing = null;
@@ -673,6 +838,9 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   }
   window.addEventListener('popstate', () => {
     if (finishing) { history.replaceState(null, '', '/g/' + finishing.id); return onFinish(); }
+    // Back from the question about notifications is Not now: on to the group,
+    // never back to the code or the name.
+    if (onAsk) { const a = onAsk; onAsk = null; return finish(a.ask); }
     // Back closes the sheet or page on top first.
     const want = st().sheet || 0;
     if (ui.stack.length > want) { ui.stack.length = want; ui.confirm = null; renderSheet(); return; }
@@ -681,7 +849,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   });
 
   const kind = () => {
-    if (st().step === 3 && G && G.me && G.state && !G.gone) return 'flow';
+    if ((st().step === 3 || st().step === 4) && G && G.me && G.state && !G.gone) return 'flow';
     if (!G) return 'flow';
     if (G.gone) return 'gone';
     if (!G.state) return G.failed ? 'failed' : 'loading';
@@ -697,9 +865,10 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     if (ui.stack.length && !(at && sheetRoot.contains(at) && at.tagName === 'INPUT')) renderSheet(true);
   }
 
-  let drawn = '';
+  let drawn = '', onAsk = null;
   function render() {
     view = kind();
+    onAsk = view === 'flow' && st().step === 4 ? { ask: st().ask !== false } : null;
     /* ios:cut */
     document.title = G && G.state && view === 'board' ? `${G.state.group.name} · Muster` : 'Muster';
     /* ios:end */
@@ -743,13 +912,14 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     f1: { k: 2.15, s: 1, lit: [1, 0, 0], tile: 0, mid: 0 },
     f2: { k: 1.62, s: 1, lit: [1, 1, 1], tile: 0, mid: 0 },
     f3: { k: 1, s: 1, lit: [1, 1, 1], tile: 0, mid: 1 },
+    f4: { k: 1, s: .86, lit: [1, 1, 1], tile: 0, mid: 1 },
     code: { k: 1.62, s: .86, lit: [0, 1, 1], tile: 0, mid: 0 },
     join: { k: 1, s: .77, lit: [1, 1, 1], tile: 0, mid: 1 },
     loading: { k: 1.62, s: .8, lit: [1, 1, 1], tile: 0, mid: 0 },
     gone: { k: 1.62, s: .8, lit: [0, 0, 0], tile: 0, mid: 0 },
     failed: { k: 1.62, s: .8, lit: [0, 0, 0], tile: 0, mid: 0 },
   };
-  const ORDER = { f0: 0, f1: 1, f2: 2, f3: 3, code: 1, join: 2, loading: 2, gone: 3, failed: 3 };
+  const ORDER = { f0: 0, f1: 1, f2: 2, f3: 3, f4: 4, code: 1, join: 2, loading: 2, gone: 3, failed: 3 };
   const SPOT = [[0, -28.4], [24.6, 14.2], [-24.6, 14.2]];
   const discSvg = c => {
     const at = i => `transform: translate(${(130 + SPOT[i][0] * c.k).toFixed(1)}px, ${(125 + SPOT[i][1] * c.k).toFixed(1)}px)`;
@@ -797,6 +967,9 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
           <div ${code ? `role="img" aria-label="The code is ${code.split('').join(' ')}"` : 'aria-busy="true"'} style="width:100%">${tiles(code)}</div>${fail ? `<p class="soft">Can't get a code right now.</p>` : ''}`,
         foot: `${fail && G.state.group.version ? `<button class="cta" data-act="shareLink">Share link</button>` : `<button class="cta" data-act="shareCode"${code ? '' : ' disabled'}>Share code</button>`}<button class="under" data-act="notnow">Not now</button>` };
     }
+    if (k === 'f4') return { back: false, dash: 0, tall: 1,
+      body: `<h1 class="ask">Know when<br>there's a plan</h1><p class="lead">Muster can tell you when someone makes a plan, and remind you on Sunday to mark your week.</p>`,
+      foot: `<button class="cta" data-act="pushyes">Turn on notifications</button><button class="under" data-act="pushno">Not now</button>` };
     if (k === 'code') return { back, dash: 0,
       body: `<h1 class="ask">Enter the group's code</h1><form id="sf" data-form="code" autocomplete="off" style="width:100%"><label class="code-in"><input type="text" name="code" aria-label="Group code, four letters" value="${esc(ui.code)}" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">${tiles(ui.code, true)}</label></form>${ui.bad ? `<p class="bad" role="alert">${BAD[ui.bad]}</p>` : ''}`,
       foot: `<button class="cta" form="sf"${ui.code.length === 4 ? '' : ' disabled'}>Find group</button><span class="under-sp"></span>` };
@@ -969,7 +1142,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
           ${who}
           <span class="rule" aria-hidden="true"></span>
           <h2 style="margin:0"><button class="cap" data-act="evenings">Your evenings</button></h2>
-          <div class="row7" role="group" aria-label="Your evenings">${L.DAYS.map((d, i) => `<button class="c7 mine${e[i] === 'f' ? ' on' : ''}" data-act="eve" data-d="${i}" aria-pressed="${e[i] === 'f'}" aria-label="${d} evening, you're free"${L.isGone(w, i, now) ? ' disabled' : ''}><i data-k="m${i}" data-sig="${e[i]}">${TICK}</i></button>`).join('')}</div>
+          <div class="row7" role="group" aria-label="Your evenings">${L.DAYS.map((d, i) => `<button class="c7 mine${MARK[e[i]] || ''}" data-act="eve" data-d="${i}" aria-label="${d} evening, ${SAID[e[i]] || SAID['-']}"${L.isGone(w, i, now) ? ' disabled' : ''}><i data-k="m${i}" data-sig="${e[i]}">${e[i] === 'n' ? CROSS : TICK}</i></button>`).join('')}</div>
         </section>
         ${plans.map(ticket).join('')}
       </main>
@@ -991,7 +1164,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   // ---- Pages and sheets over home ----
 
   const top = () => ui.stack[ui.stack.length - 1];
-  const SHEETS = new Set(['groups', 'claim', 'me']);
+  const SHEETS = new Set(['groups', 'claim', 'me', 'ask']);
   const pageHead = (t, shut, right = '') => `<header class="phead${t === 'About' ? ' about' : ''}"><button class="round" data-act="close" aria-label="${shut ? 'Close' : 'Back'}">${shut ? SHUT : LEFT}</button><h2 id="sh-t">${t}</h2>${right}</header>`;
   const planOf = id => ((G && G.state && G.state.plans2) || []).find(p => p.id === id);
 
@@ -1018,6 +1191,12 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">Your name</h2>
       <form id="mef" data-form="me" autocomplete="off">${field('name', 'Your name', me ? me.name : '', 24, ' enterkeyhint="done"')}</form>
       <button class="cta" form="mef">Save</button>`;
+  }
+  // The welcome's question about notifications, for someone who had a group before it was there.
+  function askSheet() {
+    return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">Know when there's a plan</h2>
+      <p class="bs-p">Muster can tell you when someone makes a plan, and remind you on Sunday to mark your week.</p>
+      <div><button class="cta" data-act="pushyes">Turn on notifications</button><button class="under" data-act="pushno">Not now</button></div>`;
   }
 
   // The group's code, large enough to read out across a room.
@@ -1115,7 +1294,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       const said = `${me ? 'You, ' : ''}${esc(m.name)}: free ${k} ${k === 1 ? 'evening' : 'evenings'} this week. ${me ? 'Change your name' : sure ? 'Tap again to remove' : 'Remove'}`;
       return `<button class="person${me ? ' me' : ''}" data-act="person" data-id="${m.id}" aria-label="${said}">${ring(e, me, [...m.name.trim()][0] || '?')}<b class="${sure ? 'armed' : ''}" aria-hidden="true">${me ? 'You' : sure ? 'Tap again to remove' : esc(m.name)}</b></button>`;
     };
-    const on = remindOn();
+    const on = remindOn(), pl = plansOn();
     return `<div class="screen">
       ${pageHead('Group')}
       <div class="grow-1">
@@ -1125,7 +1304,9 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
           <div class="discs4">${list.map(person).join('')}<button class="person inv" data-act="invite" aria-label="Invite someone"><span class="add" aria-hidden="true"><span>${ADD}</span></span><b>Invite</b></button></div>
         </section>
         ${/* ios:cut */!shell ? '' : /* ios:end */`<section class="card remind" aria-labelledby="rm-t"><div><h3 id="rm-t">Weekly reminder</h3><p>A notification every Sunday at 6 pm to mark your evenings for the week ahead.</p></div>
-          <div class="seg" role="group" aria-labelledby="rm-t"><button class="on" data-act="remind" data-v="on" aria-pressed="${on}">On</button><button class="off" data-act="remind" data-v="off" aria-pressed="${!on}">Off</button></div></section>`}
+          <div class="seg" role="group" aria-labelledby="rm-t"><button class="on" data-act="remind" data-v="on" aria-pressed="${on}">On</button><button class="off" data-act="remind" data-v="off" aria-pressed="${!on}">Off</button></div></section>
+        ${pushKind() ? `<section class="card remind" aria-labelledby="np-t"><div><h3 id="np-t">New plans</h3><p>A notification when someone in one of your groups makes a plan.</p></div>
+          <div class="seg" role="group" aria-labelledby="np-t"><button class="on" data-act="plans" data-v="on" aria-pressed="${pl}">On</button><button class="off" data-act="plans" data-v="off" aria-pressed="${!pl}">Off</button></div></section>` : ''}`}
       </div>
       <div class="dock flat ends" style="display:flex;flex-direction:column;gap:6px">
         <div class="pair"><button class="btn${ui.confirm === 'leave' ? ' armed' : ''}" data-act="leave">${ui.confirm === 'leave' ? 'Tap again to leave' : 'Leave group'}</button><button class="btn${ui.confirm === 'wipe' ? ' armed' : ''}" data-act="wipe">${ui.confirm === 'wipe' ? 'Tap again to delete' : 'Delete group'}</button></div>
@@ -1169,8 +1350,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       <section class="eve-mid">
         <div class="eve-q"><h1 id="sh-t">When are<br>you <span>free</span>?</h1>${weekPill(sh.w, 'ewk')}</div>
         <div class="eve-days" role="group" aria-label="Your evenings">${L.DAYS.map((d, i) => {
-          const on = sh.marks[i] === 'f', date = L.parse(L.addDays(sh.w, i)).getDate();
-          return `<button class="ed${on ? ' on' : ''}${i === ti ? ' now' : ''}" data-act="etap" data-d="${i}" aria-pressed="${on}" aria-label="${d} ${date}${i === ti ? ', today' : ''}"${L.isGone(sh.w, i, now) ? ' disabled' : ''}><i aria-hidden="true">${d[0]}</i><span aria-hidden="true">${date}</span></button>`;
+          const v = sh.marks[i], date = L.parse(L.addDays(sh.w, i)).getDate();
+          return `<button class="ed${MARK[v] || ''}${i === ti ? ' now' : ''}" data-act="etap" data-d="${i}" aria-label="${d} ${date}${i === ti ? ', today' : ''}, ${SAID[v] || SAID['-']}"${L.isGone(sh.w, i, now) ? ' disabled' : ''}><i aria-hidden="true">${d[0]}</i><span aria-hidden="true">${date}</span></button>`;
         }).join('')}</div>
       </section>
       <div class="dock"><button class="cta" data-act="evedone">Done</button><span class="under-sp"></span></div>
@@ -1188,7 +1369,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     }
     // A plan deleted while it was open.
     if ((sh.kind === 'plan' || (sh.kind === 'new' && sh.id)) && !planOf(sh.id)) { ui.stack.pop(); history.back(); toast('That plan was deleted.'); return renderSheet(); }
-    const html = sh.kind === 'groups' ? groupsSheet() : sh.kind === 'claim' ? claimSheet() : sh.kind === 'me' ? meSheet()
+    const html = sh.kind === 'groups' ? groupsSheet() : sh.kind === 'claim' ? claimSheet() : sh.kind === 'me' ? meSheet() : sh.kind === 'ask' ? askSheet()
       : sh.kind === 'invite' ? invitePage(sh) : sh.kind === 'plan' ? planPage(sh) : sh.kind === 'new' ? newPage(sh)
       : sh.kind === 'group' ? groupPage() : sh.kind === 'evenings' ? evePage(sh) : aboutPage();
     if (quiet && html === sheetDrawn) return;
@@ -1308,7 +1489,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     back() { if (st().fd) history.back(); else go('/', true); },
     start() { toStep(1); },
     havecode() { toStep('code'); },
-    notnow() { finish(true); },
+    notnow() { joined(true); },
     home() { go('/', true); },
     retry() { G.failed = false; render(); if (G.code) seek(); else sync(); },
     // Your groups, from the name at the top.
@@ -1323,12 +1504,12 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     wk(d) { const w = L.addDays(ui.week, 7 * +d.dir), n = L.weeksApart(L.weekKey(new Date()), w); if (n < 0 || n > AHEAD) return; ui.week = w; ui.sel = -1; render(); },
     // Who's free on an evening: tapped again, put away.
     sel(d) { ui.sel = ui.sel === +d.d ? -1 : +d.d; render(); },
-    // Your evening, free or not.
+    // Your evening: free, not free, or no answer again.
     eve(d) {
       const i = +d.d, now = new Date();
       if (L.isGone(ui.week, i, now)) return;
       const was = L.eves(G.state, G.me, ui.week)[i];
-      push({ t: 'eve', m: G.me, w: ui.week, d: i, v: was === 'f' ? 'n' : 'f' });
+      push({ t: 'eve', m: G.me, w: ui.week, d: i, v: turn(was) });
       buzz(); render();
     },
     evenings() { openSheet({ kind: 'evenings', w: ui.week, marks: marksFor(ui.week) }); },
@@ -1397,18 +1578,30 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       const code = (top() && top().code) || G.invite;
       if (!code) return;
       send(`Join ${G.state.group.name} on Muster with the code ${code}`, `${SITE}/j/${code}`);
-      if (view === 'flow') finish(true);
+      if (view === 'flow') joined(true);
     },
-    shareLink() { send(`${G.state.group.name}: when are you free?`); if (view === 'flow') finish(true); },
+    shareLink() { send(`${G.state.group.name}: when are you free?`); if (view === 'flow') joined(true); },
     person(d) {
       if (d.id === G.me) return openSheet({ kind: 'me' });
       if (sure('remove:' + d.id)) push({ t: 'member', id: d.id, removed: true });
       renderSheet(); render();
     },
     remind(d) {
-      if (d.v === 'on') { if (!remindOn()) tell({ type: remindBlocked ? 'openSettings' : 'askNotifications' }); return; }
+      if (d.v === 'on') { if (!remindOn()) { wanted.add('remind'); tell({ type: blocked ? 'openSettings' : 'askNotifications' }); } return; }
       ls.set('muster.remind', false); schedule(); renderSheet();
     },
+    plans(d) {
+      if (d.v === 'on') { if (!plansOn()) { wanted.add('plans'); tell({ type: blocked ? 'openSettings' : 'askNotifications' }); } return; }
+      if (plansOn()) plansOff();
+      schedule(); renderSheet();
+    },
+    // The one question about notifications: yes turns on the reminder and New plans both.
+    pushyes() {
+      wanted.add('remind'); wanted.add('plans');
+      tell({ type: 'askNotifications' });
+      acts.pushno();
+    },
+    pushno() { if (view === 'flow') { onAsk = null; finish(st().ask !== false); } else closeSheet(); },
     leave() {
       const g = G;
       if (leaving.has(g.id)) return;
@@ -1449,7 +1642,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     },
     // I'm already in this group: which one.
     claim() { openSheet({ kind: 'claim' }); },
-    pick(d) { G.me = d.id; remember(G); ui.stack = []; finish(false); },
+    pick(d) { G.me = d.id; remember(G); ui.stack = []; joined(false); },
   };
 
   const forms = {
@@ -1504,7 +1697,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       G.me = rid();
       push({ t: 'member', id: G.me, name: mine });
       remember(G);
-      finish(true);
+      joined(true);
     },
     me(f) {
       const name = clean(f.name.value, 24);
@@ -1595,17 +1788,31 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.type === 'info') {
         if (typeof m.version === 'string') appVersion = m.version.slice(0, 20);
-        // Notifications switched off in Settings: the reminder is off too.
+        // Whether the app can take pushes: 'a' or 'i', or not at all (for now: New
+        // plans stays as it is, and carries on when pushes can work again).
+        shellPush = m.push === 'a' || m.push === 'i' ? m.push : false;
+        // Notifications switched off in Settings: the reminder and New plans are off too.
         if (!m.notifications && remindOn()) ls.set('muster.remind', false);
-        // Allowed in Settings after asking here: the reminder they wanted goes on.
-        if (m.notifications && remindBlocked) { remindBlocked = false; ls.set('muster.remind', true); }
-        schedule(); renderSheet(true);
+        if (!m.notifications && plansOn()) plansOff();
+        // Allowed in Settings after asking here: what they wanted goes on.
+        if (m.notifications && blocked) { blocked = false; turnOn(); }
+        // Back in front: an address not had yet is asked for again, what didn't
+        // reach the server before goes now, and each group is fetched whole once
+        // in case an older server has been updated.
+        if (!(pushTok && pushTok.live)) tokenAsked = false;
+        later.clear(); probed.clear();
+        schedule(); renderSheet(true); maybeAsk();
       }
       if (m.type === 'notifications') {
-        if (m.allowed) { ls.set('muster.remind', true); schedule(); }
-        else { remindBlocked = true; toast('Notifications are off for Muster in Settings.'); }
+        if (m.allowed) turnOn();
+        else { blocked = true; toast('Notifications are off for Muster in Settings.'); }
         renderSheet(true);
       }
+      if (m.type === 'pushToken') {
+        if ((m.kind === 'a' || m.kind === 'i') && typeof m.token === 'string' && /^[\x21-\x7e]{8,4096}$/.test(m.token)) { pushTok = { kind: m.kind, token: m.token, live: true }; schedule(); }
+      }
+      // A new plan somewhere: the open group is fetched now.
+      if (m.type === 'wake' && G && G.id) sync();
     };
     tell({ type: 'hello' });
     // Back from Settings, or from anywhere: ask again whether notifications are allowed.

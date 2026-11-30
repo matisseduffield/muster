@@ -95,6 +95,25 @@ CREATE TABLE IF NOT EXISTS codes (
   expires INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS codes_group ON codes (group_id);
+-- A phone's push address in a group (migrate-4.sql): kind a Android (FCM), i iPhone
+-- (APNs). at is when it was last registered; ones not renewed in 60 days go.
+CREATE TABLE IF NOT EXISTS devices (
+  token TEXT NOT NULL,
+  group_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (token, group_id)
+);
+CREATE INDEX IF NOT EXISTS devices_group ON devices (group_id);
+-- When a new plan was pushed, and whose: a few per person an hour, a few more per
+-- group a day. Kept for a day.
+CREATE TABLE IF NOT EXISTS pushes (
+  group_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pushes_group ON pushes (group_id, at);
 -- Wrong guesses at a code in the last hour, by a stub of the asker's hashed address.
 CREATE TABLE IF NOT EXISTS guesses (
   who TEXT PRIMARY KEY,

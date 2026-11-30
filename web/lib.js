@@ -165,6 +165,91 @@
   }
   /* ios:end */
 
+  // New plans, on the phones. It works only when the app can take pushes ('a' or
+  // 'i', from the app) and the server can send that kind (the group's `push`);
+  // the kind of push this phone can have, or false.
+  // Until the app has said (shell null), it is unknown: null, and nothing is done.
+  const pushKind = (shell, server) => shell == null ? null : (shell === 'a' || shell === 'i') && !!server && server[shell] === true ? shell : false;
+
+  // What the server last said about pushes, from a group it returned: { a, i },
+  // or { old: true } for a server too old to say.
+  const serverPush = got => got && got.push && typeof got.push === 'object' ? { a: got.push.a === true, i: got.push.i === true } : { old: true };
+
+  // The tag a group is asked for with, so an unchanged group costs a 304. The server
+  // answers 304 only when both its version and what it can push are as recorded
+  // here, so a change in what it can push reaches a quiet group too. Nothing
+  // recorded yet: no tag, so the whole group (and its push) comes back. A server
+  // too old to say compares the version alone; it is asked without a tag when
+  // probe is set (once each time the app comes to the front), in case it has
+  // been updated since.
+  function groupTag(version, server, probe) {
+    if (!version || !server || (server.old && probe)) return null;
+    if (server.old) return `"${version}"`;
+    return `"${version}-${(server.a ? 'a' : '') + (server.i ? 'i' : '') || '0'}"`;
+  }
+
+  // A group can be given this phone's address once the server has the group with
+  // me in it (seen: who the server itself had) and no joining or naming is still
+  // waiting to be sent for it.
+  const deviceReady = (cache, me) => !!(me && cache && cache.state && cache.state.group && cache.state.group.version &&
+    Array.isArray(cache.state.seen) && cache.state.seen.includes(me) && !(cache.queue || []).some(op => op && op.t === 'member'));
+
+  // The phone's push address goes to each group it is in, with who it is there:
+  // when the address, the member or the group is new, and again after 14 days
+  // (the server forgets one it hasn't heard of for 60). rec holds only what the
+  // server has said it applied: { sent: { <group id>: { m, kind, token, at } } }.
+  // Each op goes on its own, and is kept in rec (deviceDone) only once the server
+  // answers `device: true`, so one not taken is worked out again and sent next time.
+  // groups: [{ id, me, ready }] (deviceReady). tok: the address the app last said
+  // ({ kind, token }) and whether it is still held (live). Addresses recorded that
+  // aren't it (a backup restored onto another phone, say) are dropped without a
+  // word to the server: they may be another phone's, still in use. With New plans
+  // off, each group the address went to is told to forget it. A group left is
+  // forgotten here: the server has dropped it already.
+  const RESEND = 14 * 864e5;
+  function deviceOps(rec, groups, on, tok, now) {
+    const had = (rec && rec.sent) || {}, sent = {}, ops = [];
+    for (const g of groups) {
+      const s = had[g.id];
+      if (s && !(tok && tok.token && (s.token !== tok.token || s.kind !== tok.kind))) sent[g.id] = s;
+    }
+    for (const g of groups) {
+      const s = sent[g.id];
+      if (!g.ready) continue;
+      if (!on) {
+        if (s) ops.push({ g: g.id, op: { t: 'device', m: s.m, kind: s.kind, token: s.token, on: false } });
+        continue;
+      }
+      // On, but the phone hasn't said its address yet (or let it go): nothing to send.
+      if (!tok || !tok.token || !tok.live || !g.me) continue;
+      if (s && s.m === g.me && s.at <= now && now - s.at < RESEND) continue;
+      ops.push({ g: g.id, op: { t: 'device', m: g.me, kind: tok.kind, token: tok.token, on: true } });
+    }
+    return { ops, rec: { sent } };
+  }
+  // The server's answer to op: kept only when it says `device: true` (applied);
+  // anything else is not yet. With op null, the group is gone from the server.
+  function deviceDone(rec, id, op, answer, now) {
+    if (op && !(answer && answer.device === true)) return rec || { sent: {} };
+    const sent = { ...((rec && rec.sent) || {}) };
+    if (op && op.on) sent[id] = { m: op.m, kind: op.kind, token: op.token, at: now };
+    else if (!op || (sent[id] && sent[id].token === op.token)) delete sent[id];
+    return { sent };
+  }
+
+  // Whether to ask about notifications now: only once, only when New plans can
+  // work, over a group's home with nothing open on it, and not when the reminder
+  // and New plans are both on already.
+  const askNotices = s => !s.asked && !!s.push && !!s.board && !s.busy && !(s.remind && s.plans);
+  /* ios:cut */
+
+  // The groups the Android app looks in when a new plan wakes it, and the plans
+  // the page knows of already in each (the newest 100), so only new ones notify.
+  function watchList(rows) {
+    return rows.filter(r => r.me).slice(0, 20).map(r => ({ id: r.id, me: r.me, seen: (r.plans || []).map(p => p.id).slice(-100) }));
+  }
+  /* ios:end */
+
   // A change, applied to the page's copy of the group the way the server applies it.
   // Older kinds of change still waiting to be sent are left to the server.
   function applyOp(state, op) {
@@ -204,5 +289,5 @@
     return state;
   }
 
-  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, sortPlans, replies, planTimes, /* ios:cut */planIcs, weeks, /* ios:end */applyOp };
+  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, sortPlans, replies, planTimes, pushKind, serverPush, groupTag, deviceReady, deviceOps, deviceDone, askNotices, /* ios:cut */planIcs, weeks, watchList, /* ios:end */applyOp };
 });
