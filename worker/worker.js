@@ -97,13 +97,18 @@ const APPLE_LINKS = {
   applinks: { details: [{ appIDs: ['4CN49LRZ9H.com.matisseduffield.muster'], components: [{ '/': '/g/*' }, { '/': '/j/*' }] }] },
 };
 
-// The Android app, likewise: the fingerprint of the key its builds are signed with.
+// The Android app, likewise: the fingerprints of the keys its builds are signed with. The first is
+// our own key (the copy downloaded from our website); the second is the key Google Play signs its
+// copy with (Play Console, App signing).
 const ANDROID_LINKS = [{
   relation: ['delegate_permission/common.handle_all_urls'],
   target: {
     namespace: 'android_app',
     package_name: 'com.matisseduffield.muster',
-    sha256_cert_fingerprints: ['C9:A9:3E:D3:E7:AC:D0:C2:63:8A:98:F5:32:E6:F7:A6:93:9D:9B:F5:6B:83:60:DD:5F:ED:8D:94:D9:76:3D:02'],
+    sha256_cert_fingerprints: [
+      'C9:A9:3E:D3:E7:AC:D0:C2:63:8A:98:F5:32:E6:F7:A6:93:9D:9B:F5:6B:83:60:DD:5F:ED:8D:94:D9:76:3D:02',
+      'DE:84:19:AD:59:4A:CC:00:B8:B7:22:9E:C0:15:CD:66:BD:7D:13:43:D5:0A:B4:D4:3A:DD:C7:F8:11:0E:AD:AE',
+    ],
   },
 }];
 
