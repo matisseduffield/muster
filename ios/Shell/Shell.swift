@@ -4,9 +4,10 @@
 // It began as the file my apps share (APPS/app-store/shell/Shell.swift) and has
 // been cut down to what Muster does. It shows the bundled page in a web view,
 // opens the share sheet, gives a tick on taps, shows the Sunday reminder,
-// opens links in Safari or Mail, opens a group (or a plan) from a link, a
-// reminder or a New plans push, and
-// keeps a copy of what the page has saved. A page can ask it for nothing else.
+// opens links in Safari or Mail (and gives the page the address to copy when
+// no mail app is set up), puts text on the pasteboard, opens a group (or a
+// plan) from a link, a reminder or a New plans push, and keeps a copy of what
+// the page has saved. A page can ask it for nothing else.
 import UIKit
 import WebKit
 import UserNotifications
@@ -153,19 +154,23 @@ final class Shell: UIViewController, WKNavigationDelegate, WKScriptMessageHandle
         if onMessage(type, msg) { return }
         switch type {
         case "hello":
-            // The page shows the version on its About page, and offers the
-            // reminder according to whether notifications are allowed.
+            // The page shows the version on its About page, sets the reminder's
+            // switch by whether notifications are allowed, and says on the New
+            // plans card when iOS has refused this phone an address for pushes.
             Notices.allowed { [weak self] allowed in
                 self?.send([
                     "type": "info",
                     "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
                     "notifications": allowed,
                     "push": Notices.push,
+                    "pushFailed": Notices.pushFailed,
                 ])
             }
         case "share":
-            let sheet = UIActivityViewController(activityItems: [msg["text"] as? String ?? ""], applicationActivities: nil)
-            if let title = msg["title"] as? String { sheet.setValue(title, forKey: "subject") }
+            // The group's name goes as the subject where there is one (Mail), through
+            // the public way of giving one.
+            let item = ShareText(text: msg["text"] as? String ?? "", subject: msg["title"] as? String ?? "")
+            let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
             sheet.popoverPresentationController?.sourceView = view
             sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 80, width: 1, height: 1)
             if presentedViewController == nil { present(sheet, animated: true) }
@@ -177,6 +182,8 @@ final class Shell: UIViewController, WKNavigationDelegate, WKScriptMessageHandle
             Notices.replace(msg["items"] as? [[String: Any]] ?? [])
         case "openSettings":
             if let settings = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(settings) }
+        case "copy":
+            if let text = msg["text"] as? String, !text.isEmpty, text.count <= 200 { UIPasteboard.general.string = text }
         default:
             break
         }
@@ -193,16 +200,11 @@ final class Shell: UIViewController, WKNavigationDelegate, WKScriptMessageHandle
     }
 
     /// Opens a link outside the app. With no mail app set up, an email link
-    /// would do nothing, so the address is shown instead.
+    /// would do nothing, so the page is told and shows the address to copy.
     private func leave(to url: URL) {
         UIApplication.shared.open(url) { [weak self] opened in
-            guard !opened, url.scheme == "mailto", let self, self.presentedViewController == nil else { return }
-            let address = URLComponents(url: url, resolvingAgainstBaseURL: false)?.path ?? ""
-            guard !address.isEmpty else { return }
-            let alert = UIAlertController(title: "No mail app is set up", message: "Email \(address) from any device.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Copy address", style: .default) { _ in UIPasteboard.general.string = address })
-            alert.addAction(UIAlertAction(title: "OK", style: .cancel))
-            self.present(alert, animated: true)
+            guard !opened, url.scheme == "mailto", let self else { return }
+            self.send(["type": "noMail"])
         }
     }
 
@@ -245,6 +247,24 @@ final class Shell: UIViewController, WKNavigationDelegate, WKScriptMessageHandle
             try? data.write(to: Shell.storageFile, options: .atomic)
         }
     }
+}
+
+/// What the share sheet is given: the text, and the group's name as the
+/// subject for the ways of sharing that have one (an email).
+final class ShareText: NSObject, UIActivityItemSource {
+    private let text: String
+    private let subject: String
+
+    init(text: String, subject: String) {
+        self.text = text
+        self.subject = subject
+    }
+
+    func activityViewControllerPlaceholderItem(_ activityViewController: UIActivityViewController) -> Any { text }
+
+    func activityViewController(_ activityViewController: UIActivityViewController, itemForActivityType activityType: UIActivity.ActivityType?) -> Any? { text }
+
+    func activityViewController(_ activityViewController: UIActivityViewController, subjectForActivityType activityType: UIActivity.ActivityType?) -> String { subject }
 }
 
 /// Serves the bundled web folder to the web view.
@@ -290,16 +310,14 @@ final class Pages: NSObject, WKURLSchemeHandler {
 }
 
 /// Notifications the phone shows by itself at a set time. No server involved.
-/// (New plans, which the server pushes, only says here whether it can work.)
+/// (New plans, which the server pushes, only says here that the app takes them.)
 enum Notices {
-    /// iOS turned down this phone's request for a push address.
+    /// iOS turned down this phone's request for a push address: the page's New
+    /// plans card says it can't be turned on right now. Cleared when iOS gives one.
     static var pushFailed = false
 
-    /// What the page is told about pushes: "i" while they can work here, false once they can't.
-    static var push: Any {
-        if pushFailed { return false }
-        return "i"
-    }
+    /// What the page is told about pushes: the app takes them, as an iPhone app.
+    static let push = "i"
 
     static func allowed(_ done: @escaping (Bool) -> Void) {
         UNUserNotificationCenter.current().getNotificationSettings { settings in
@@ -359,7 +377,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         App.registered(deviceToken: deviceToken)
     }
 
-    // No address: the page is told pushes can't work here, so New plans goes off and isn't offered.
+    // No address: the page is told, and its New plans card says it can't be turned on right now.
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         Notices.pushFailed = true
         Shell.current?.run("window.musterAsk && musterAsk()")
