@@ -7,5 +7,8 @@ What's new:
 - A place opens in Maps
 - The weekly reminder, if you turn it on, now comes on Sunday at 6 pm for the week ahead (it was Thursday)
 - A new look: one dark design throughout
+- New plans: if you turn it on, a notification when someone in your group makes a plan. Find it on the group page
+- Hide someone in a group on your phone, and report a plan or a person
+- A short agreement the first time you start or join a group
 
 Weekend answers you gave before carry over as Friday, Saturday and Sunday evenings.
