@@ -256,7 +256,8 @@ async function readGroup(env, id, now) {
 // "12-i" or "12-0". A tag of the version alone (from older pages and apps) is
 // checked on the version alone, as before, so a change in push is only told to
 // those that ask about it.
-const pushFlag = env => (googleAccount(env) ? 'a' : '') + (appleReady(env) ? 'i' : '') || '0';
+// A kind whose credentials Google or Apple keep refusing is reported as unable (see refusals).
+const pushFlag = env => (googleAccount(env) && !refusing('a', env.FCM_KEY) ? 'a' : '') + (appleReady(env) && !refusing('i', appleFrom(env)) ? 'i' : '') || '0';
 const groupTag = (env, version) => `"${version}-${pushFlag(env)}"`;
 function sameTag(asked, env, version) {
   const m = typeof asked === 'string' && asked.replace(/^W\//, '').match(/^"(\d+)(?:-(ai|a|i|0))?"$/);
@@ -664,6 +665,29 @@ async function signJwt(header, claims, key, algo) {
 let googleAuth = null; // { from, token, until }
 let appleAuth = null; // { from, jwt, made }
 
+// Refusals of the credentials themselves (a wrong key, a key for another team or project),
+// counted per kind while the Worker stays warm and only for the secret they came from. After
+// REFUSALS of them with no push of that kind taken in between, groups say the server can't
+// push to that kind, so the apps say New plans can't be turned on right now rather than
+// promise it. Pushes are still tried, and the first one taken (or a new secret, or a fresh
+// Worker) ends it.
+const REFUSALS = 3;
+const refusals = { a: null, i: null }; // { from, n }
+const refusing = (kind, from) => !!refusals[kind] && refusals[kind].from === from && refusals[kind].n >= REFUSALS;
+function tally(kind, from, refused, taken) {
+  if (taken) refusals[kind] = null;
+  else if (refused) refusals[kind] = { from, n: (refusals[kind] && refusals[kind].from === from ? refusals[kind].n : 0) + refused };
+}
+// One line per kind of failure in a send: the service, the HTTP status and the reason, never
+// an address, a name, a group or a plan. Seen with `wrangler tail`.
+function logFailures(service, failures) {
+  const seen = new Map();
+  for (const f of failures) seen.set(f, (seen.get(f) || 0) + 1);
+  for (const [f, n] of seen) console.error(`push failed: ${service} ${f}${n > 1 ? ` (${n} times)` : ''}`);
+}
+// A reason as sent: letters, digits and a few signs, short.
+const reasonWord = s => (typeof s === 'string' && /^[A-Za-z0-9_.-]{1,60}$/.test(s) ? s : 'no reason given');
+
 function googleAccount(env) {
   try {
     const sa = JSON.parse(env.FCM_KEY);
@@ -674,10 +698,14 @@ function googleAccount(env) {
 
 // Google's access token: a signed request swapped for one good for an hour, renewed a few minutes early.
 const googleKept = env => !!googleAuth && googleAuth.from === env.FCM_KEY && googleAuth.until > Date.now() + 5 * 60 * 1000;
+// A failure that says the credentials themselves are no good.
+const refusal = message => Object.assign(new Error(message), { refused: true });
 async function googleToken(env, sa) {
   const now = Date.now();
   if (googleKept(env)) return googleAuth.token;
-  const key = await crypto.subtle.importKey('pkcs8', pemBytes(sa.private_key), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  let key;
+  try { key = await crypto.subtle.importKey('pkcs8', pemBytes(sa.private_key), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']); }
+  catch { throw refusal('google key not usable'); }
   const iat = Math.floor(now / 1000);
   const assertion = await signJwt({ alg: 'RS256', typ: 'JWT' }, {
     iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging',
@@ -688,9 +716,12 @@ async function googleToken(env, sa) {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }).toString(),
   });
-  if (!res.ok) throw new Error('Google token ' + res.status);
+  if (!res.ok) {
+    const why = `google token ${res.status} ${reasonWord(((await readError(res)) || {}).error)}`;
+    throw res.status === 400 || res.status === 401 || res.status === 403 ? refusal(why) : new Error(why);
+  }
   const got = await res.json();
-  if (!got || typeof got.access_token !== 'string') throw new Error('Google token missing');
+  if (!got || typeof got.access_token !== 'string') throw new Error('google token missing');
   googleAuth = { from: env.FCM_KEY, token: got.access_token, until: now + (Number(got.expires_in) || 3600) * 1000 };
   return googleAuth.token;
 }
@@ -699,11 +730,14 @@ async function googleToken(env, sa) {
 const APPLE_TEAM = APPLE_LINKS.applinks.details[0].appIDs[0].split('.')[0];
 const appleTeam = env => env.APNS_TEAM_ID || APPLE_TEAM;
 const appleReady = env => !!(env.APNS_KEY && env.APNS_KEY_ID);
+const appleFrom = env => env.APNS_KEY_ID + ' ' + appleTeam(env) + ' ' + env.APNS_KEY;
 // Apple's token: made at most every 45 minutes (Apple refuses one renewed within 20, or older than 60).
 async function appleToken(env) {
-  const now = Date.now(), from = env.APNS_KEY_ID + ' ' + appleTeam(env) + ' ' + env.APNS_KEY;
+  const now = Date.now(), from = appleFrom(env);
   if (appleAuth && appleAuth.from === from && appleAuth.made > now - 45 * 60 * 1000) return appleAuth.jwt;
-  const key = await crypto.subtle.importKey('pkcs8', pemBytes(env.APNS_KEY), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  let key;
+  try { key = await crypto.subtle.importKey('pkcs8', pemBytes(env.APNS_KEY), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']); }
+  catch { throw refusal('apple key not usable'); }
   const jwt = await signJwt({ alg: 'ES256', kid: env.APNS_KEY_ID }, { iss: appleTeam(env), iat: Math.floor(now / 1000) }, key, { name: 'ECDSA', hash: 'SHA-256' });
   appleAuth = { from, jwt, made: now };
   return jwt;
@@ -715,52 +749,73 @@ async function readError(res) {
 
 // One blank wake-up per phone. Returns the addresses Google says are dead.
 async function sendAndroid(env, sa, tokens) {
-  const auth = await googleToken(env, sa);
+  let auth;
+  try { auth = await googleToken(env, sa); }
+  catch (e) { tally('a', env.FCM_KEY, e && e.refused ? 1 : 0, false); throw e; }
   const url = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/messages:send`;
-  const dead = [];
-  let mismatch = false;
+  const dead = [], failures = [];
+  let taken = false, refused = 0;
   await Promise.allSettled(tokens.map(async token => {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: { token, android: { priority: 'HIGH' }, data: { w: '1' } } }),
-    });
-    if (res.ok) return;
-    const err = await readError(res);
-    const message = (err && err.error && err.error.message) || '';
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: { token, android: { priority: 'HIGH' }, data: { w: '1' } } }),
+      });
+    } catch (e) { failures.push('no answer'); return; }
+    if (res.ok) { taken = true; return; }
+    const err = (await readError(res)) || {};
+    const e = err.error || {}, message = typeof e.message === 'string' ? e.message : '';
+    const code = ((Array.isArray(e.details) ? e.details : []).find(d => d && d.errorCode) || {}).errorCode;
+    failures.push(`${res.status} ${reasonWord(code || e.status)}`);
     // Gone, or not a token at all.
     if (res.status === 404 || (res.status === 400 && /token/i.test(message))) dead.push(token);
     else if (res.status === 401) googleAuth = null;
-    // Made for another Firebase project: most likely the wrong key is stored here, so
-    // nothing is deleted (that would wipe every Android address); it is said once per send.
-    else if (res.status === 403 && JSON.stringify(err || '').includes('SENDER_ID_MISMATCH')) mismatch = true;
+    // Refused for the key (SENDER_ID_MISMATCH: made for another Firebase project, most likely
+    // the wrong key stored here). Nothing is deleted: that would wipe every Android address.
+    else if (res.status === 403) refused++;
   }));
-  if (mismatch) console.error('push: FCM says SENDER_ID_MISMATCH; check that FCM_KEY is for the same Firebase project as the app');
+  logFailures('google', failures);
+  tally('a', env.FCM_KEY, refused, taken);
   return dead;
 }
 
 // One alert per plan per phone. Returns the addresses Apple says are dead.
+// Apple's reasons that mean the key, its team or the app's topic are wrong, not the address.
+const APPLE_REFUSALS = new Set(['InvalidProviderToken', 'MissingProviderToken', 'BadCertificate', 'BadCertificateEnvironment', 'Forbidden', 'TopicDisallowed', 'BadTopic', 'MissingTopic']);
 async function sendApple(env, sends) {
-  const jwt = await appleToken(env);
-  const dead = new Set();
+  const from = appleFrom(env);
+  let jwt;
+  try { jwt = await appleToken(env); }
+  catch (e) { tally('i', from, e && e.refused ? 1 : 0, false); throw e; }
+  const dead = new Set(), failures = [];
+  let taken = false, refused = 0;
   await Promise.allSettled(sends.map(async ({ token, payload }) => {
-    const res = await fetch(`https://api.push.apple.com/3/device/${token}`, {
-      method: 'POST',
-      headers: {
-        authorization: 'bearer ' + jwt,
-        'apns-topic': 'com.matisseduffield.muster',
-        'apns-push-type': 'alert',
-        'apns-priority': '10',
-        'apns-expiration': String(Math.floor(Date.now() / 1000) + 24 * 60 * 60),
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) return;
+    let res;
+    try {
+      res = await fetch(`https://api.push.apple.com/3/device/${token}`, {
+        method: 'POST',
+        headers: {
+          authorization: 'bearer ' + jwt,
+          'apns-topic': 'com.matisseduffield.muster',
+          'apns-push-type': 'alert',
+          'apns-priority': '10',
+          'apns-expiration': String(Math.floor(Date.now() / 1000) + 24 * 60 * 60),
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch (e) { failures.push('no answer'); return; }
+    if (res.ok) { taken = true; return; }
     const reason = ((await readError(res)) || {}).reason;
+    failures.push(`${res.status} ${reasonWord(reason)}`);
     if (res.status === 410 || (res.status === 400 && (reason === 'BadDeviceToken' || reason === 'DeviceTokenNotForTopic'))) dead.add(token);
     else if (res.status === 403 && (reason === 'ExpiredProviderToken' || reason === 'InvalidProviderToken')) appleAuth = null;
+    if (APPLE_REFUSALS.has(reason)) refused++;
   }));
+  logFailures('apple', failures);
+  tally('i', from, refused, taken);
   return [...dead];
 }
 
@@ -832,7 +887,8 @@ async function notify(env, id, fresh) {
   const dead = [];
   for (const r of await Promise.allSettled(jobs)) {
     if (r.status === 'fulfilled') dead.push(...r.value);
-    else console.error('push failed', r.reason && r.reason.message);
+    // Only the lines made here (service, status, reason); anything else could carry more.
+    else console.error('push failed: ' + (r.reason && /^(google|apple) [\w .-]+$/.test(r.reason.message) ? r.reason.message : 'could not send'));
   }
   // A dead address is dead in every group it was given to.
   if (dead.length) await db.batch(dead.map(t => db.prepare('DELETE FROM devices WHERE token = ?').bind(t)));

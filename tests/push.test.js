@@ -750,3 +750,124 @@ test('a plan with nobody to tell uses none of the allowance', async () => {
     assert.deepEqual([count(), net.fcm().length], [1, 1]);
   } finally { net.restore(); }
 });
+
+// ---- diagnostics, 2 December 2026 ----
+
+test('a send that fails is logged in one line per kind of failure: the service, the status and the reason, nothing else', async () => {
+  const net = fakeNet(url => {
+    if (url.startsWith('https://api.push.apple.com/')) return Response.json({ reason: 'InternalServerError' }, { status: 500 });
+    if (url.startsWith('https://fcm.')) return Response.json({ error: { code: 503, message: 'Unavailable for ' + url, status: 'UNAVAILABLE' } }, { status: 503 });
+    return null;
+  });
+  const quiet = console.error, logged = [];
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    const { start, post, settle } = await setup(secrets());
+    await start();
+    await post([{ t: 'member', id: THEM, name: 'Kim' }, dev(YOU, 'i', itok('a')), dev(THEM, 'i', itok('c')), dev(YOU, 'a', atok('y'))]);
+    await post([{ t: 'plan', id: P, day: TUE, mins: 1140, text: 'Pub quiz', place: '12 Wattle Street', by: ME }]);
+    await settle();
+    assert.deepEqual(logged.sort(), ['push failed: apple 500 InternalServerError (2 times)', 'push failed: google 503 UNAVAILABLE']);
+    // Nothing anyone typed, no address, no id.
+    for (const word of [itok('a'), itok('c'), atok('y'), G, ME, YOU, THEM, P, 'Sam', 'Kim', 'Pub', 'Wattle', 'test-project']) {
+      assert.ok(!logged.join('\n').includes(word), word);
+    }
+  } finally { net.restore(); console.error = quiet; }
+});
+
+test('no answer at all, or a reason that is not a plain word, is logged without what came back', async () => {
+  const net = fakeNet(url => {
+    if (url.startsWith('https://api.push.apple.com/')) throw new TypeError('fetch failed for ' + url);
+    if (url.startsWith('https://fcm.')) return Response.json({ error: { status: 'Bad <b>' + url + '</b>' } }, { status: 500 });
+    return null;
+  });
+  const quiet = console.error, logged = [];
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    const { start, post, settle } = await setup(secrets());
+    await start();
+    await post([dev(YOU, 'i', itok('a')), dev(YOU, 'a', atok('y'))]);
+    await post([{ t: 'plan', id: P, day: TUE, mins: 1140, text: 'Pub', by: ME }]);
+    await settle();
+    assert.deepEqual(logged.sort(), ['push failed: apple no answer', 'push failed: google 500 no reason given']);
+  } finally { net.restore(); console.error = quiet; }
+});
+
+test('an iPhone key Apple keeps refusing: after three refusals the group says it cannot push to iPhones, until one is taken', async () => {
+  let refuse = 'InvalidProviderToken';
+  const net = fakeNet(url => (url.startsWith('https://api.push.apple.com/') && refuse ? Response.json({ reason: refuse }, { status: 403 }) : null));
+  const quiet = console.error, logged = [];
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    const { start, post, settle, get } = await setup(secrets());
+    await start();
+    await post([{ t: 'member', id: THEM, name: 'Kim' }, dev(YOU, 'i', itok('a')), dev(THEM, 'i', itok('c'))]);
+    const plan = id => post([{ t: 'plan', id, day: TUE, mins: 1140, text: 'Pub', by: ME }]);
+    await plan(P); await settle();
+    // Two refusals: still able.
+    assert.deepEqual((await get()).body.push, { a: true, i: true });
+    const before = (await get()).headers.get('ETag');
+    await plan(Q); await settle();
+    assert.deepEqual((await get()).body.push, { a: true, i: false });
+    // A page holding the old tag hears of it.
+    assert.equal((await get(G, { 'If-None-Match': before })).status, 200);
+    assert.ok(logged.includes('push failed: apple 403 InvalidProviderToken (2 times)'));
+    // Still tried; the first one taken ends it.
+    refuse = null;
+    await plan(R); await settle();
+    assert.equal(net.apple().length, 6);
+    assert.deepEqual((await get()).body.push, { a: true, i: true });
+  } finally { net.restore(); console.error = quiet; }
+});
+
+test('an expired Apple token, or one stray address refused while others are taken, never says the server cannot push', async () => {
+  const net = fakeNet((url, init) => {
+    if (!url.startsWith('https://api.push.apple.com/')) return null;
+    if (url.endsWith(itok('c'))) return Response.json({ reason: 'ExpiredProviderToken' }, { status: 403 });
+    return null;
+  });
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    const { start, post, settle, get } = await setup(secrets());
+    await start();
+    await post([{ t: 'member', id: THEM, name: 'Kim' }, dev(YOU, 'i', itok('a')), dev(THEM, 'i', itok('c'))]);
+    for (const id of [P, Q, R]) { await post([{ t: 'plan', id, day: TUE, mins: 1140, text: 'Pub', by: ME }]); await settle(); }
+    assert.deepEqual((await get()).body.push, { a: true, i: true });
+  } finally { net.restore(); console.error = quiet; }
+});
+
+test('a Google key that cannot be swapped for a token, three times over, says the server cannot push to Android; Apple is untouched', async () => {
+  const net = fakeNet(url => (url.startsWith('https://oauth2.') ? Response.json({ error: 'invalid_grant', error_description: 'Invalid JWT Signature.' }, { status: 400 }) : null));
+  const quiet = console.error, logged = [];
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    const { start, post, settle, get } = await setup(secrets());
+    await start();
+    await post([dev(YOU, 'a', atok('y')), dev(YOU, 'i', itok('a'))]);
+    for (const id of [P, Q]) { await post([{ t: 'plan', id, day: TUE, mins: 1140, text: 'Pub', by: ME }]); await settle(); }
+    assert.deepEqual((await get()).body.push, { a: true, i: true });
+    await post([{ t: 'plan', id: R, day: TUE, mins: 1140, text: 'Pub', by: ME }]); await settle();
+    assert.deepEqual((await get()).body.push, { a: false, i: true });
+    assert.equal(logged.filter(m => m === 'push failed: google token 400 invalid_grant').length, 3);
+    // A new key starts afresh.
+    const { start: start2, get: get2 } = await setup(secrets());
+    await start2();
+    assert.deepEqual((await get2()).body.push, { a: true, i: true });
+  } finally { net.restore(); console.error = quiet; }
+});
+
+test('a key that is not a key at all is refused the same way, and said so in plain words', async () => {
+  const net = fakeNet();
+  const quiet = console.error, logged = [];
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    const { start, post, settle, get } = await setup({ APNS_KEY: 'not a key', APNS_KEY_ID: 'BAD' + Date.now() });
+    await start();
+    await post([dev(YOU, 'i', itok('a'))]);
+    for (const id of [P, Q, R]) { await post([{ t: 'plan', id, day: TUE, mins: 1140, text: 'Pub', by: ME }]); await settle(); }
+    assert.deepEqual((await get()).body.push, { a: false, i: false });
+    assert.deepEqual([...new Set(logged)], ['push failed: apple key not usable']);
+    assert.equal(net.apple().length, 0);
+  } finally { net.restore(); console.error = quiet; }
+});
