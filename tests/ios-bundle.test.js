@@ -163,6 +163,15 @@ test('New plans opens its plan on both phones, by the same route as a reminder',
   assert.match(read(ROOT, 'ios/project.yml'), /aps-environment: production/);
 });
 
+test('the privacy manifest declares the one required-reason API the app uses', () => {
+  // UserDefaults: App.swift notes once that the Thursday reminders of 1.x were taken off.
+  const swift = read(ROOT, 'ios/App/App.swift') + read(ROOT, 'ios/Shell/Shell.swift') + read(ROOT, 'ios/App/Calendar.swift');
+  assert.match(swift, /UserDefaults\.standard/);
+  assert.match(read(ROOT, 'ios/App/PrivacyInfo.xcprivacy'), /NSPrivacyAccessedAPICategoryUserDefaults<\/string>\s*<key>NSPrivacyAccessedAPITypeReasons<\/key>\s*<array><string>CA92\.1<\/string><\/array>/);
+  // None of the others (file timestamps, boot time, disk space, active keyboards).
+  assert.doesNotMatch(swift, /creationDate|modificationDate|systemUptime|mach_absolute_time|volumeAvailableCapacity|activeInputModes/);
+});
+
 test('the iPhone project and both workflows bundle the copy, made first', () => {
   const project = read(ROOT, 'ios/project.yml');
   assert.match(project, /- path: bundle\/web\s+type: folder/);
