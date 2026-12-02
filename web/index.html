@@ -373,8 +373,8 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 .report { align-self: center; margin-top: 6px; }
 .people .link { margin: -8px 0 -6px; }
 /* A person's sheet: what can be done about them, one under another */
-.acts { display: flex; flex-direction: column; gap: 10px; }
-.btn.warn { color: var(--danger); }
+.acts { display: flex; flex-direction: column; gap: 6px; }
+.link.warn { color: var(--danger); border-radius: 12px; }
 /* The agreement: a few short lines, then the two documents */
 .rules { align-self: center; max-width: 320px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; text-align: center; font-size: 1rem; line-height: 1.4; }
 .docs { display: flex; justify-content: center; margin: -6px 0 -4px; }
@@ -1265,8 +1265,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     if (sh.step === 'report') return reportSheet(`Report ${name}?`, mailto('Report someone in a Muster group', `${SITE}/g/${G.id}\nPerson: ${m.name} (${m.id})\n\nWhat's wrong: `));
     const sure = ui.confirm === 'remove:' + m.id;
     return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">${name}</h2>
-      <div class="acts"><button class="btn" data-act="hideask">Hide this person</button><button class="btn" data-act="reportask">Report this person</button>
-      <button class="btn warn${sure ? ' armed' : ''}" data-act="remove">${sure ? 'Tap again to remove' : 'Remove from group'}</button></div>`;
+      <div class="acts"><div class="pair"><button class="btn" data-act="hideask" aria-label="Hide ${name}">Hide</button><button class="btn" data-act="reportask" aria-label="Report ${name}">Report</button></div>
+      <button class="link warn${sure ? ' armed' : ''}" data-act="remove" aria-label="${sure ? `Tap again to remove ${name}` : `Remove ${name} from group`}">${sure ? 'Tap again to remove' : 'Remove from group'}</button></div>`;
   }
   // A report goes to us by email, with the link to the group (and the plan or person) in it.
   const SUPPORT = 'support@teloone.au';

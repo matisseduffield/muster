@@ -313,8 +313,8 @@ test('hide, report and the agreement are in every copy of the page', () => {
   for (const page of [copy, source]) {
     for (const name of ['personSheet', 'hiddenSheet', 'reportSheet', 'planReportSheet', 'noMailSheet', 'agreeSheet', 'agreeFirst']) assert.match(page, new RegExp(`\\b${name}\\b`), name);
     // Each asks before it acts: hiding and reporting have a step of their own, removing two taps.
-    assert.match(page, /data-act="hideask">Hide this person</);
-    assert.match(page, /data-act="reportask">Report this person</);
+    assert.match(page, /data-act="hideask" aria-label="Hide \$\{name\}">Hide</);
+    assert.match(page, /data-act="reportask" aria-label="Report \$\{name\}">Report</);
     assert.match(page, /data-act="reportplan">Report this plan</);
     assert.match(page, /'Tap again to remove' : 'Remove from group'/);
     assert.match(page, /Report this group/);
