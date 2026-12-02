@@ -40,7 +40,10 @@
 //   { t: 'plan', id, by, text, day, mins, place?, note? }   a plan on a date, starting mins after midnight
 // The two kinds are kept in step: a weekend night answered one way shows the
 // other way too, and a plan made either way carries both its slot and its date.
-//   { t: 'device', m, kind, token, on }       a phone's push address for member m: kind 'a' Android, 'i' iPhone
+//   { t: 'device', m, kind, token, on, hide? } a phone's push address for member m: kind 'a' Android, 'i' iPhone.
+//                                             hide: the members that phone has hidden in the group, whose
+//                                             new plans it is never sent (a list sent replaces the one kept;
+//                                             no list leaves the one kept as it was)
 // A new plan is pushed to the other members' phones once the batch is saved.
 // Android gets a blank wake-up and asks what is new; iPhone gets the words.
 // Schema in schema.sql.
@@ -71,6 +74,8 @@ const HOUR = 60 * 60 * 1000;
 const ANDROID_TOKEN = /^[A-Za-z0-9_:.-]{32,512}$/;
 const APPLE_TOKEN = /^[0-9A-Fa-f]{64,200}$/;
 const MAX_DEVICES = 5;
+// The most people one phone's list of hidden people in a group holds (a group holds 40).
+const MAX_HIDE = 40;
 const DEVICE_DAYS = 60;
 // At most this many new plans pushed from one batch, in at most this many requests
 // (Google's token swap counts as one), well inside the free plan's 50 per request.
@@ -256,8 +261,7 @@ async function readGroup(env, id, now) {
 // "12-i" or "12-0". A tag of the version alone (from older pages and apps) is
 // checked on the version alone, as before, so a change in push is only told to
 // those that ask about it.
-// A kind whose credentials Google or Apple keep refusing is reported as unable (see refusals).
-const pushFlag = env => (googleAccount(env) && !refusing('a', env.FCM_KEY) ? 'a' : '') + (appleReady(env) && !refusing('i', appleFrom(env)) ? 'i' : '') || '0';
+const pushFlag = env => (googleAccount(env) ? 'a' : '') + (appleReady(env) ? 'i' : '') || '0';
 const groupTag = (env, version) => `"${version}-${pushFlag(env)}"`;
 function sameTag(asked, env, version) {
   const m = typeof asked === 'string' && asked.replace(/^W\//, '').match(/^"(\d+)(?:-(ai|a|i|0))?"$/);
@@ -447,6 +451,9 @@ async function applyOps(env, id, request, ctx) {
   const side = [];
   // Whether every push address sent was taken (null when none was sent).
   let device = null;
+  // Each phone's list of hidden people, kept on its own row: apart again, as the column
+  // (migrate-5.sql) may not be there yet, and without it the address is still taken.
+  const hides = [];
   // One weekend slot, as a mark op sets it.
   const setMark = (m, w, i, v) => db.prepare(
     'INSERT INTO marks (member_id, week, group_id, slots, updated_at) VALUES (?, ?, ?, ?, ?) ' +
@@ -603,6 +610,10 @@ async function applyOps(env, id, request, ctx) {
           ).bind(token, id, op.m, op.kind, lastAt),
           db.prepare('DELETE FROM devices WHERE group_id = ? AND member_id = ? AND token NOT IN (SELECT token FROM devices WHERE group_id = ? AND member_id = ? ORDER BY at DESC LIMIT ?)')
             .bind(id, op.m, id, op.m, MAX_DEVICES));
+        if (Array.isArray(op.hide)) {
+          const list = [...new Set(op.hide.filter(x => isId(x) && x !== op.m))].slice(0, MAX_HIDE);
+          hides.push(db.prepare('UPDATE devices SET hide = ? WHERE token = ? AND group_id = ?').bind(list.length ? JSON.stringify(list) : null, token, id));
+        }
       } else {
         side.push(db.prepare('DELETE FROM devices WHERE token = ? AND group_id = ?').bind(token, id));
       }
@@ -615,6 +626,7 @@ async function applyOps(env, id, request, ctx) {
     await db.batch(out);
   }
   if (!await aside(db, side) && device !== null) device = false;
+  else if (hides.length) { try { await db.batch(hides); } catch (e) { /* before migrate-5.sql: nobody counts as hidden */ } }
   // Pushed after the answer, so a slow or failing push never holds up or fails the changes.
   if (fresh.length) {
     const job = notify(env, id, fresh.slice(0, MAX_NEWS)).catch(e => console.error('push failed', e && e.message));
@@ -665,21 +677,9 @@ async function signJwt(header, claims, key, algo) {
 let googleAuth = null; // { from, token, until }
 let appleAuth = null; // { from, jwt, made }
 
-// Refusals of the credentials themselves (a wrong key, a key for another team or project),
-// counted per kind while the Worker stays warm and only for the secret they came from. After
-// REFUSALS of them with no push of that kind taken in between, groups say the server can't
-// push to that kind, so the apps say New plans can't be turned on right now rather than
-// promise it. Pushes are still tried, and the first one taken (or a new secret, or a fresh
-// Worker) ends it.
-const REFUSALS = 3;
-const refusals = { a: null, i: null }; // { from, n }
-const refusing = (kind, from) => !!refusals[kind] && refusals[kind].from === from && refusals[kind].n >= REFUSALS;
-function tally(kind, from, refused, taken) {
-  if (taken) refusals[kind] = null;
-  else if (refused) refusals[kind] = { from, n: (refusals[kind] && refusals[kind].from === from ? refusals[kind].n : 0) + refused };
-}
 // One line per kind of failure in a send: the service, the HTTP status and the reason, never
-// an address, a name, a group or a plan. Seen with `wrangler tail`.
+// an address, a name, a group or a plan. Seen with `wrangler tail`. A request that could not
+// connect or got no answer at all (no status) is a line of its own.
 function logFailures(service, failures) {
   const seen = new Map();
   for (const f of failures) seen.set(f, (seen.get(f) || 0) + 1);
@@ -698,14 +698,12 @@ function googleAccount(env) {
 
 // Google's access token: a signed request swapped for one good for an hour, renewed a few minutes early.
 const googleKept = env => !!googleAuth && googleAuth.from === env.FCM_KEY && googleAuth.until > Date.now() + 5 * 60 * 1000;
-// A failure that says the credentials themselves are no good.
-const refusal = message => Object.assign(new Error(message), { refused: true });
 async function googleToken(env, sa) {
   const now = Date.now();
   if (googleKept(env)) return googleAuth.token;
   let key;
   try { key = await crypto.subtle.importKey('pkcs8', pemBytes(sa.private_key), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']); }
-  catch { throw refusal('google key not usable'); }
+  catch { throw new Error('google key not usable'); }
   const iat = Math.floor(now / 1000);
   const assertion = await signJwt({ alg: 'RS256', typ: 'JWT' }, {
     iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging',
@@ -718,7 +716,7 @@ async function googleToken(env, sa) {
   });
   if (!res.ok) {
     const why = `google token ${res.status} ${reasonWord(((await readError(res)) || {}).error)}`;
-    throw res.status === 400 || res.status === 401 || res.status === 403 ? refusal(why) : new Error(why);
+    throw new Error(why);
   }
   const got = await res.json();
   if (!got || typeof got.access_token !== 'string') throw new Error('google token missing');
@@ -737,7 +735,7 @@ async function appleToken(env) {
   if (appleAuth && appleAuth.from === from && appleAuth.made > now - 45 * 60 * 1000) return appleAuth.jwt;
   let key;
   try { key = await crypto.subtle.importKey('pkcs8', pemBytes(env.APNS_KEY), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']); }
-  catch { throw refusal('apple key not usable'); }
+  catch { throw new Error('apple key not usable'); }
   const jwt = await signJwt({ alg: 'ES256', kid: env.APNS_KEY_ID }, { iss: appleTeam(env), iat: Math.floor(now / 1000) }, key, { name: 'ECDSA', hash: 'SHA-256' });
   appleAuth = { from, jwt, made: now };
   return jwt;
@@ -749,12 +747,9 @@ async function readError(res) {
 
 // One blank wake-up per phone. Returns the addresses Google says are dead.
 async function sendAndroid(env, sa, tokens) {
-  let auth;
-  try { auth = await googleToken(env, sa); }
-  catch (e) { tally('a', env.FCM_KEY, e && e.refused ? 1 : 0, false); throw e; }
+  const auth = await googleToken(env, sa);
   const url = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/messages:send`;
   const dead = [], failures = [];
-  let taken = false, refused = 0;
   await Promise.allSettled(tokens.map(async token => {
     let res;
     try {
@@ -763,8 +758,8 @@ async function sendAndroid(env, sa, tokens) {
         headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: { token, android: { priority: 'HIGH' }, data: { w: '1' } } }),
       });
-    } catch (e) { failures.push('no answer'); return; }
-    if (res.ok) { taken = true; return; }
+    } catch (e) { failures.push('no answer (could not connect, or the connection ended)'); return; }
+    if (res.ok) return;
     const err = (await readError(res)) || {};
     const e = err.error || {}, message = typeof e.message === 'string' ? e.message : '';
     const code = ((Array.isArray(e.details) ? e.details : []).find(d => d && d.errorCode) || {}).errorCode;
@@ -772,25 +767,17 @@ async function sendAndroid(env, sa, tokens) {
     // Gone, or not a token at all.
     if (res.status === 404 || (res.status === 400 && /token/i.test(message))) dead.push(token);
     else if (res.status === 401) googleAuth = null;
-    // Refused for the key (SENDER_ID_MISMATCH: made for another Firebase project, most likely
-    // the wrong key stored here). Nothing is deleted: that would wipe every Android address.
-    else if (res.status === 403) refused++;
+    // A 403 (SENDER_ID_MISMATCH: made for another Firebase project, most likely the wrong key
+    // stored here) deletes nothing: that would wipe every Android address. It is logged.
   }));
   logFailures('google', failures);
-  tally('a', env.FCM_KEY, refused, taken);
   return dead;
 }
 
 // One alert per plan per phone. Returns the addresses Apple says are dead.
-// Apple's reasons that mean the key, its team or the app's topic are wrong, not the address.
-const APPLE_REFUSALS = new Set(['InvalidProviderToken', 'MissingProviderToken', 'BadCertificate', 'BadCertificateEnvironment', 'Forbidden', 'TopicDisallowed', 'BadTopic', 'MissingTopic']);
 async function sendApple(env, sends) {
-  const from = appleFrom(env);
-  let jwt;
-  try { jwt = await appleToken(env); }
-  catch (e) { tally('i', from, e && e.refused ? 1 : 0, false); throw e; }
+  const jwt = await appleToken(env);
   const dead = new Set(), failures = [];
-  let taken = false, refused = 0;
   await Promise.allSettled(sends.map(async ({ token, payload }) => {
     let res;
     try {
@@ -806,37 +793,47 @@ async function sendApple(env, sends) {
         },
         body: JSON.stringify(payload),
       });
-    } catch (e) { failures.push('no answer'); return; }
-    if (res.ok) { taken = true; return; }
+    } catch (e) { failures.push('no answer (could not connect, or the connection ended)'); return; }
+    if (res.ok) return;
     const reason = ((await readError(res)) || {}).reason;
     failures.push(`${res.status} ${reasonWord(reason)}`);
     if (res.status === 410 || (res.status === 400 && (reason === 'BadDeviceToken' || reason === 'DeviceTokenNotForTopic'))) dead.add(token);
     else if (res.status === 403 && (reason === 'ExpiredProviderToken' || reason === 'InvalidProviderToken')) appleAuth = null;
-    if (APPLE_REFUSALS.has(reason)) refused++;
   }));
   logFailures('apple', failures);
-  tally('i', from, refused, taken);
   return [...dead];
 }
 
-// The new plans from one batch, to the phones of everyone in the group but their maker.
+// The people a phone has hidden, from its row: a set of member ids, empty for none or anything unreadable.
+function hiddenBy(text) {
+  if (typeof text !== 'string') return new Set();
+  try { const list = JSON.parse(text); return new Set(Array.isArray(list) ? list.filter(isId).slice(0, MAX_HIDE) : []); } catch { return new Set(); }
+}
+
+// The new plans from one batch, to the phones of everyone in the group but their maker
+// (and not to a phone that has hidden the maker).
 async function notify(env, id, fresh) {
   const sa = googleAccount(env), apple = appleReady(env);
   if (!sa && !apple) return;
   const db = env.DB;
-  const [pl, dv] = await db.batch([
-    // Only plans saved in this group, still live, whose maker is still here.
-    db.prepare(
+  const planRows = () => db.prepare(
       'SELECT p.id, p.week, p.slot, p.text, p.by_id, x.day, x.mins, m.name FROM plans p ' +
       'LEFT JOIN plan_more x ON x.plan_id = p.id AND x.group_id = p.group_id ' +
       'JOIN members m ON m.id = p.by_id AND m.group_id = p.group_id AND m.removed = 0 ' +
       `WHERE p.group_id = ? AND p.deleted = 0 AND p.id IN (${fresh.map(() => '?').join(', ')})`
-    ).bind(id, ...fresh),
-    db.prepare(
-      'SELECT d.token, d.kind, d.member_id FROM devices d JOIN members m ON m.id = d.member_id AND m.group_id = d.group_id AND m.removed = 0 ' +
-      'WHERE d.group_id = ? ORDER BY d.at DESC'
-    ).bind(id),
-  ]);
+    ).bind(id, ...fresh);
+  const deviceRows = cols => db.prepare(
+    `SELECT ${cols} FROM devices d JOIN members m ON m.id = d.member_id AND m.group_id = d.group_id AND m.removed = 0 ` +
+    'WHERE d.group_id = ? ORDER BY d.at DESC'
+  ).bind(id);
+  // Only plans saved in this group, still live, whose maker is still here; and each phone with
+  // the people it has hidden. Before migrate-5.sql there is no such column: nobody is hidden.
+  let pl, dv;
+  try { [pl, dv] = await db.batch([planRows(), deviceRows('d.token, d.kind, d.member_id, d.hide')]); }
+  catch (e) { [pl, dv] = await db.batch([planRows(), deviceRows('d.token, d.kind, d.member_id')]); }
+  const hidden = new Map(dv.results.map(d => [d, hiddenBy(d.hide)]));
+  // Whether this phone hears of this plan: not its maker's own, and its maker not hidden there.
+  const tells = (d, p) => d.member_id !== p.by && !hidden.get(d).has(p.by);
   const found = new Map(pl.results.map(p => [p.id, p]));
   // The server knows no time zone, so a plan is past once its day is before yesterday in UTC.
   const now = Date.now(), past = dateKey(now - DAY);
@@ -849,7 +846,7 @@ async function notify(env, id, fresh) {
   // Only phones of a kind this server can push to; and a plan with nobody to tell
   // (no such phone but its maker's) is not counted against the limits below.
   const phones = dv.results.filter(d => (d.kind === 'a' && sa) || (d.kind === 'i' && apple));
-  const due = made.filter(p => p.day >= past && phones.some(d => d.member_id !== p.by));
+  const due = made.filter(p => p.day >= past && phones.some(d => tells(d, p)));
   if (!due.length) return;
   // Anyone with the link can make plans in anyone's name, so a group's phones are not
   // left to buzz without end: each plan is counted only while its maker has had fewer
@@ -868,7 +865,7 @@ async function notify(env, id, fresh) {
   const jobs = [];
   let left = PUSH_BUDGET;
   if (sa) {
-    const all = dv.results.filter(d => d.kind === 'a' && plans.some(p => p.by !== d.member_id)).map(d => d.token);
+    const all = dv.results.filter(d => d.kind === 'a' && plans.some(p => tells(d, p))).map(d => d.token);
     const swap = googleKept(env) ? 0 : 1;
     const tokens = all.slice(0, Math.max(0, left - swap));
     if (tokens.length) {
@@ -879,7 +876,7 @@ async function notify(env, id, fresh) {
   if (apple) {
     const sends = [];
     for (const p of plans) for (const d of dv.results) {
-      if (d.kind !== 'i' || d.member_id === p.by || sends.length >= left) continue;
+      if (d.kind !== 'i' || !tells(d, p) || sends.length >= left) continue;
       sends.push({ token: d.token, payload: { aps: { alert: p.words, sound: 'default' }, open: '/g/' + id, plan: p.id } });
     }
     if (sends.length) jobs.push(sendApple(env, sends));

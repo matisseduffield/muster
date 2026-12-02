@@ -720,7 +720,7 @@ test('the nightly clean-up drops addresses and counts left behind by a deleted g
   // As if a registration had crossed the deletion, and one for a group never made.
   const at = Date.now();
   for (const g of [G2, 'n'.repeat(22)]) {
-    env.DB.raw.prepare('INSERT INTO devices VALUES (?, ?, ?, ?, ?)').run(atok('z'), g, THEM, 'a', at);
+    env.DB.raw.prepare('INSERT INTO devices (token, group_id, member_id, kind, at) VALUES (?, ?, ?, ?, ?)').run(atok('z'), g, THEM, 'a', at);
     env.DB.raw.prepare('INSERT INTO pushes VALUES (?, ?, ?)').run(g, THEM, at);
   }
   env.DB.raw.prepare('INSERT INTO pushes VALUES (?, ?, ?)').run(G, ME, at);
@@ -789,75 +789,11 @@ test('no answer at all, or a reason that is not a plain word, is logged without 
     await post([dev(YOU, 'i', itok('a')), dev(YOU, 'a', atok('y'))]);
     await post([{ t: 'plan', id: P, day: TUE, mins: 1140, text: 'Pub', by: ME }]);
     await settle();
-    assert.deepEqual(logged.sort(), ['push failed: apple no answer', 'push failed: google 500 no reason given']);
+    assert.deepEqual(logged.sort(), ['push failed: apple no answer (could not connect, or the connection ended)', 'push failed: google 500 no reason given']);
   } finally { net.restore(); console.error = quiet; }
 });
 
-test('an iPhone key Apple keeps refusing: after three refusals the group says it cannot push to iPhones, until one is taken', async () => {
-  let refuse = 'InvalidProviderToken';
-  const net = fakeNet(url => (url.startsWith('https://api.push.apple.com/') && refuse ? Response.json({ reason: refuse }, { status: 403 }) : null));
-  const quiet = console.error, logged = [];
-  console.error = (...a) => logged.push(a.join(' '));
-  try {
-    const { start, post, settle, get } = await setup(secrets());
-    await start();
-    await post([{ t: 'member', id: THEM, name: 'Kim' }, dev(YOU, 'i', itok('a')), dev(THEM, 'i', itok('c'))]);
-    const plan = id => post([{ t: 'plan', id, day: TUE, mins: 1140, text: 'Pub', by: ME }]);
-    await plan(P); await settle();
-    // Two refusals: still able.
-    assert.deepEqual((await get()).body.push, { a: true, i: true });
-    const before = (await get()).headers.get('ETag');
-    await plan(Q); await settle();
-    assert.deepEqual((await get()).body.push, { a: true, i: false });
-    // A page holding the old tag hears of it.
-    assert.equal((await get(G, { 'If-None-Match': before })).status, 200);
-    assert.ok(logged.includes('push failed: apple 403 InvalidProviderToken (2 times)'));
-    // Still tried; the first one taken ends it.
-    refuse = null;
-    await plan(R); await settle();
-    assert.equal(net.apple().length, 6);
-    assert.deepEqual((await get()).body.push, { a: true, i: true });
-  } finally { net.restore(); console.error = quiet; }
-});
-
-test('an expired Apple token, or one stray address refused while others are taken, never says the server cannot push', async () => {
-  const net = fakeNet((url, init) => {
-    if (!url.startsWith('https://api.push.apple.com/')) return null;
-    if (url.endsWith(itok('c'))) return Response.json({ reason: 'ExpiredProviderToken' }, { status: 403 });
-    return null;
-  });
-  const quiet = console.error;
-  console.error = () => {};
-  try {
-    const { start, post, settle, get } = await setup(secrets());
-    await start();
-    await post([{ t: 'member', id: THEM, name: 'Kim' }, dev(YOU, 'i', itok('a')), dev(THEM, 'i', itok('c'))]);
-    for (const id of [P, Q, R]) { await post([{ t: 'plan', id, day: TUE, mins: 1140, text: 'Pub', by: ME }]); await settle(); }
-    assert.deepEqual((await get()).body.push, { a: true, i: true });
-  } finally { net.restore(); console.error = quiet; }
-});
-
-test('a Google key that cannot be swapped for a token, three times over, says the server cannot push to Android; Apple is untouched', async () => {
-  const net = fakeNet(url => (url.startsWith('https://oauth2.') ? Response.json({ error: 'invalid_grant', error_description: 'Invalid JWT Signature.' }, { status: 400 }) : null));
-  const quiet = console.error, logged = [];
-  console.error = (...a) => logged.push(a.join(' '));
-  try {
-    const { start, post, settle, get } = await setup(secrets());
-    await start();
-    await post([dev(YOU, 'a', atok('y')), dev(YOU, 'i', itok('a'))]);
-    for (const id of [P, Q]) { await post([{ t: 'plan', id, day: TUE, mins: 1140, text: 'Pub', by: ME }]); await settle(); }
-    assert.deepEqual((await get()).body.push, { a: true, i: true });
-    await post([{ t: 'plan', id: R, day: TUE, mins: 1140, text: 'Pub', by: ME }]); await settle();
-    assert.deepEqual((await get()).body.push, { a: false, i: true });
-    assert.equal(logged.filter(m => m === 'push failed: google token 400 invalid_grant').length, 3);
-    // A new key starts afresh.
-    const { start: start2, get: get2 } = await setup(secrets());
-    await start2();
-    assert.deepEqual((await get2()).body.push, { a: true, i: true });
-  } finally { net.restore(); console.error = quiet; }
-});
-
-test('a key that is not a key at all is refused the same way, and said so in plain words', async () => {
+test('a key that is not a key at all is said so in plain words, and the group still says only whether keys are stored', async () => {
   const net = fakeNet();
   const quiet = console.error, logged = [];
   console.error = (...a) => logged.push(a.join(' '));
@@ -866,8 +802,100 @@ test('a key that is not a key at all is refused the same way, and said so in pla
     await start();
     await post([dev(YOU, 'i', itok('a'))]);
     for (const id of [P, Q, R]) { await post([{ t: 'plan', id, day: TUE, mins: 1140, text: 'Pub', by: ME }]); await settle(); }
-    assert.deepEqual((await get()).body.push, { a: false, i: false });
+    assert.deepEqual((await get()).body.push, { a: false, i: true });
     assert.deepEqual([...new Set(logged)], ['push failed: apple key not usable']);
     assert.equal(net.apple().length, 0);
   } finally { net.restore(); console.error = quiet; }
+});
+
+test('Apple refusing the key is logged, and the group still says only whether the keys are stored', async () => {
+  const net = fakeNet(url => (url.startsWith('https://api.push.apple.com/') ? Response.json({ reason: 'InvalidProviderToken' }, { status: 403 }) : null));
+  const quiet = console.error, logged = [];
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    const { start, post, settle, get } = await setup(secrets());
+    await start();
+    await post([dev(YOU, 'i', itok('a'))]);
+    for (const id of [P, Q, R]) { await post([{ t: 'plan', id, day: TUE, mins: 1140, text: 'Pub', by: ME }]); await settle(); }
+    assert.deepEqual((await get()).body.push, { a: true, i: true });
+    assert.equal(logged.filter(m => m === 'push failed: apple 403 InvalidProviderToken').length, 3);
+  } finally { net.restore(); console.error = quiet; }
+});
+
+// ---- people hidden on a phone, kept on its own row ----
+
+const hideOf = (env, token) => env.DB.raw.prepare('SELECT hide FROM devices WHERE token = ?').get(token).hide;
+
+test('a phone that has hidden a plan\'s maker is not sent it; shown again, it is', async () => {
+  const net = fakeNet();
+  try {
+    const { start, post, settle, env } = await setup(secrets());
+    await start();
+    await post([{ t: 'member', id: THEM, name: 'Kim' }, { ...dev(YOU, 'i', itok('a')), hide: [THEM] }, { ...dev(YOU, 'a', atok('a')), hide: [THEM] }]);
+    assert.equal(hideOf(env, itok('a')), JSON.stringify([THEM]));
+    await post([{ t: 'plan', id: P, day: TUE, mins: 1140, text: 'Rude', by: THEM }]);
+    await settle();
+    // Nobody else to tell: nothing sent, and nothing counted against the allowance.
+    assert.deepEqual([net.apple().length, net.fcm().length], [0, 0]);
+    assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM pushes').get().n, 0);
+    // Someone not hidden still reaches that phone.
+    await post([{ t: 'plan', id: Q, day: TUE, mins: 1140, text: 'Pub', by: ME }]);
+    await settle();
+    assert.deepEqual([net.apple().length, net.fcm().length], [1, 1]);
+    // Shown again: the empty list clears the row, and Kim's next plan arrives.
+    await post([{ ...dev(YOU, 'i', itok('a')), hide: [] }, { ...dev(YOU, 'a', atok('a')), hide: [] }]);
+    assert.equal(hideOf(env, itok('a')), null);
+    await post([{ t: 'plan', id: R, day: TUE, mins: 1140, text: 'Quiz', by: THEM }]);
+    await settle();
+    assert.deepEqual([net.apple().length, net.fcm().length], [2, 2]);
+    assert.ok(JSON.parse(net.apple()[1].init.body).aps.alert.title.startsWith('Kim'));
+  } finally { net.restore(); }
+});
+
+test('a registration without a list leaves the list kept as it was; a list is checked and capped', async () => {
+  const { start, post, env } = await setup();
+  await start();
+  await post([{ ...dev(YOU, 'i', itok('a')), hide: [THEM] }]);
+  // An older app, or a renewal with no list: the hidden stay hidden (the safer way).
+  const r = await post([dev(YOU, 'i', itok('a'))]);
+  assert.equal(r.body.device, true);
+  assert.equal(hideOf(env, itok('a')), JSON.stringify([THEM]));
+  // Only real ids, once each, never the phone's own person, at most 40; anything else in place of a list is no list.
+  const many = Array.from({ length: 60 }, (_, k) => String(k).padStart(22, 'x'));
+  await post([{ ...dev(YOU, 'i', itok('a')), hide: [YOU, THEM, THEM, 'short', 7, null, ['x'], ...many] }]);
+  const kept = JSON.parse(hideOf(env, itok('a')));
+  assert.equal(kept.length, 40);
+  assert.deepEqual(kept.slice(0, 2), [THEM, many[0]]);
+  assert.ok(!kept.includes(YOU));
+  await post([{ ...dev(YOU, 'i', itok('a')), hide: 'everyone' }]);
+  assert.equal(JSON.parse(hideOf(env, itok('a'))).length, 40);
+  // Taken back (New plans off): the row and its list go.
+  await post([dev(YOU, 'i', itok('a'), false)]);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM devices').get().n, 0);
+});
+
+test('before migrate-5.sql (no hide column): addresses are still taken, plans still sent, nobody counts as hidden', async () => {
+  const net = fakeNet();
+  try {
+    const { start, post, settle, env } = await setup(secrets());
+    env.DB.raw.exec('ALTER TABLE devices DROP COLUMN hide');
+    await start();
+    const r = await post([{ t: 'member', id: THEM, name: 'Kim' }, { ...dev(YOU, 'i', itok('a')), hide: [THEM] }]);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.device, true);
+    await post([{ t: 'plan', id: P, day: TUE, mins: 1140, text: 'Pub', by: THEM }]);
+    await settle();
+    assert.equal(net.apple().length, 1);
+    // Then the column is added, as migrate-5.sql does: lists are kept and used.
+    env.DB.raw.exec(read('migrate-5.sql'));
+    await post([{ ...dev(YOU, 'i', itok('a')), hide: [THEM] }]);
+    await post([{ t: 'plan', id: Q, day: TUE, mins: 1140, text: 'Quiz', by: THEM }]);
+    await settle();
+    assert.equal(net.apple().length, 1);
+    // A list that can't be read counts as nobody hidden.
+    env.DB.raw.prepare('UPDATE devices SET hide = ?').run('not json');
+    await post([{ t: 'plan', id: R, day: TUE, mins: 1140, text: 'Darts', by: THEM }]);
+    await settle();
+    assert.equal(net.apple().length, 2);
+  } finally { net.restore(); }
 });
