@@ -30,7 +30,13 @@ end
 if step == 'look'
   # What App Review wrote: each submission's messages, oldest first, with the guideline named.
   (subs['data'] || []).each do |s|
-    threads = api.get('v1/resolutionCenterThreads', { 'filter[reviewSubmission]' => s['id'] }).body['data'] || []
+    threads = begin
+      api.get('v1/resolutionCenterThreads', { 'filter[reviewSubmission]' => s['id'] }).body['data'] || []
+    rescue StandardError
+      # Apple does not give its messages to an API key: they are read in App Store Connect.
+      puts 'App Review messages cannot be read with this key.'
+      break
+    end
     threads.each do |t|
       msgs = api.get("v1/resolutionCenterThreads/#{t['id']}/resolutionCenterMessages", { 'include' => 'rejections,fromActor', 'limit' => 50 }).body
       (msgs['data'] || []).sort_by { |m| m.dig('attributes', 'createdDate').to_s }.each do |m|
