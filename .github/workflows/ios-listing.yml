@@ -8,10 +8,14 @@ on:
       mode:
         description: "look: print what App Store Connect holds. send: upload words and screenshots. submit: send, attach the newest build and submit for review."
         type: choice
-        options: [look, send, submit]
+        options: [look, send, submit, review-look, review-build, review-resubmit]
         default: look
       version:
         description: "The version the listing is for (send and submit)"
+        type: string
+        default: ""
+      build:
+        description: "The build number to attach (review-build and review-resubmit)"
         type: string
         default: ""
 env:
@@ -35,7 +39,7 @@ jobs:
           KEY: ${{ secrets.ASC_KEY_P8 }}
         run: ruby store/ios/look.rb
       - name: Send
-        if: inputs.mode != 'look'
+        if: inputs.mode == 'send' || inputs.mode == 'submit'
         env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
@@ -43,3 +47,12 @@ jobs:
           MODE: ${{ inputs.mode }}
           VERSION: ${{ inputs.version }}
         run: ruby store/ios/send.rb
+      - name: Review
+        if: startsWith(inputs.mode, 'review-')
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+          MODE: ${{ inputs.mode }}
+          BUILD: ${{ inputs.build }}
+        run: STEP="${MODE#review-}" ruby store/ios/resubmit.rb
