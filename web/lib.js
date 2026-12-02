@@ -276,6 +276,16 @@
   }
   /* ios:end */
 
+  // How far to scroll so a question and its field (top to bottom, in pixels) sit in
+  // the part of the screen the keyboard leaves (viewTop to viewBottom). The field
+  // comes first: when both can't fit, its foot sits on the keyboard and the
+  // question's top goes under the clock. Nothing moves when both are in sight.
+  function liftBy(top, bottom, viewTop, viewBottom) {
+    if (bottom > viewBottom || bottom - top > viewBottom - viewTop) return Math.round(bottom - viewBottom);
+    if (top < viewTop) return Math.round(top - viewTop);
+    return 0;
+  }
+
   // A change, applied to the page's copy of the group the way the server applies it.
   // Older kinds of change still waiting to be sent are left to the server.
   function applyOp(state, op) {
@@ -315,5 +325,5 @@
     return state;
   }
 
-  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, sortPlans, replies, planTimes, pushKind, plansCard, withoutHidden, serverPush, groupTag, deviceReady, deviceOps, deviceDone, askNotices, /* ios:cut */planIcs, weeks, watchList, /* ios:end */applyOp };
+  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, sortPlans, replies, planTimes, pushKind, plansCard, withoutHidden, serverPush, groupTag, deviceReady, deviceOps, deviceDone, askNotices, /* ios:cut */planIcs, weeks, watchList, /* ios:end */liftBy, applyOp };
 });

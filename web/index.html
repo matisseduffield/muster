@@ -427,7 +427,7 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 <div id="app"></div>
 <div id="sheet"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="lib.js?v=5"></script>
+<script src="lib.js?v=6"></script>
 <!-- ios:cut -->
 <script>
 if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -1090,8 +1090,26 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       arrive([box, foot]);
     }
     // A question that wants typing has the cursor as it arrives (not on a link opened from outside).
-    if (!first && was !== k && /^(f1|f2|code)$/.test(k)) { const el = next.querySelector('input'); if (el) el.focus({ preventScroll: true }); }
+    // With the keyboard already up, it settles where the last one was, before it shows.
+    if (!first && was !== k && /^(f1|f2|code)$/.test(k)) { const el = next.querySelector('input'); if (el) { el.focus({ preventScroll: true }); requestAnimationFrame(() => lift(false)); } }
   }
+
+  // The keyboard covers the foot of the screen without making the page shorter, so
+  // as it comes up the question and its field move into the part left above it,
+  // and stay there while typing. The page gets the keyboard's height again at its
+  // foot so it can scroll that far.
+  const vv = window.visualViewport, page = document.documentElement;
+  function lift(smooth) {
+    const at = document.activeElement, b = at && at.tagName === 'INPUT' && /^(f1|f2|code)$/.test(stageKey) ? at.closest('.stage .st-body > .b:not(.out)') : null;
+    const kb = vv && vv.scale < 1.01 ? Math.round(page.clientHeight - vv.height) : 0;
+    page.style.paddingBottom = b && kb > 80 ? kb + 'px' : '';
+    if (!b || !vv) return;
+    const top = b.firstElementChild.getBoundingClientRect().top, bottom = at.form.getBoundingClientRect().bottom;
+    const clear = parseFloat(getComputedStyle(b.closest('.stage')).paddingTop) || 0;
+    const by = L.liftBy(top, bottom, vv.offsetTop + clear, vv.offsetTop + vv.height - 16);
+    if (by) window.scrollBy({ top: by, behavior: smooth && moving() ? 'smooth' : 'auto' });
+  }
+  if (vv) vv.addEventListener('resize', () => lift(true));
 
   // The code for a group just started: asked for once the server has the group.
   function wantCode(g) {

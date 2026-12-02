@@ -486,3 +486,13 @@ test('the weekends older apps still use, for the server tests', () => {
   assert.deepEqual(L.weeks(at(2026, 12, 7, 4), 1), ['2026-12-04']);
   assert.deepEqual(L.weeks(at(2026, 12, 24), 3), ['2026-12-25', '2027-01-01', '2027-01-08']);
 });
+
+test('with the keyboard up, the question and its field are scrolled into the part left above it', () => {
+  // A 568-point screen with 260 points of keyboard: 308 left, 20 of them under the clock.
+  assert.equal(L.liftBy(240, 410, 20, 292), 118);   // covered: the field's foot comes to sit on the keyboard
+  assert.equal(L.liftBy(60, 230, 20, 292), 0);      // in sight: nothing moves
+  assert.equal(L.liftBy(-40, 130, 20, 292), -60);   // scrolled past: back down until the question shows
+  assert.equal(L.liftBy(100, 400, 20, 160), 240);   // too tall to fit (landscape, large text): the field wins
+  assert.equal(L.liftBy(240.4, 410.6, 20, 292), 119); // whole pixels
+  assert.equal(L.liftBy(60, 230, 0, 800), 0);        // no keyboard: unchanged
+});
