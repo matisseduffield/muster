@@ -371,9 +371,61 @@ test('the list the Android app looks in: up to 20 groups, the newest 100 plans e
   assert.equal(list[0].seen.length, 100);
   assert.equal(list[0].seen[0], 'p30');
   assert.equal(list[0].seen[99], 'p129');
-  assert.deepEqual(list[1], { id: 'g1', me: 'm1', seen: [] });
+  assert.deepEqual(list[1], { id: 'g1', me: 'm1', seen: [], hide: [] });
   // No copy of a group yet: no plans known.
-  assert.deepEqual(L.watchList([{ id: 'g', me: 'm', plans: null }]), [{ id: 'g', me: 'm', seen: [] }]);
+  assert.deepEqual(L.watchList([{ id: 'g', me: 'm', plans: null }]), [{ id: 'g', me: 'm', seen: [], hide: [] }]);
+  // People hidden in a group go with it, so their plans never notify; never me.
+  assert.deepEqual(L.watchList([{ id: 'g', me: 'm', plans: [], hidden: ['a', 'm', 'b'] }])[0].hide, ['a', 'b']);
+});
+
+test('the New plans card is there wherever the app takes pushes, whatever the server says', () => {
+  // The app takes pushes and the server can send that kind: it can be turned on.
+  assert.equal(L.plansCard('i', { a: false, i: true }), 'ready');
+  assert.equal(L.plansCard('a', { a: true, i: false }), 'ready');
+  // The server can't send right now, is too old to say, or hasn't been heard: still there, unable.
+  assert.equal(L.plansCard('i', { a: true, i: false }), 'unable');
+  assert.equal(L.plansCard('i', { old: true }), 'unable');
+  assert.equal(L.plansCard('i', null), 'unable');
+  assert.equal(L.plansCard('a', { a: false, i: true }), 'unable');
+  // The phone was refused an address: still there, unable.
+  assert.equal(L.plansCard('i', { a: true, i: true }, true), 'unable');
+  // No card where pushes can't arrive at all (a browser), or before the app has said.
+  assert.equal(L.plansCard(false, { a: true, i: true }), null);
+  assert.equal(L.plansCard(null, { a: true, i: true }), null);
+  assert.equal(L.plansCard(undefined, { a: true, i: true }), null);
+  // Turning it on still needs both.
+  assert.equal(L.pushKind('i', { a: true, i: false }), false);
+});
+
+test('people hidden on this phone: their names, evenings, plans and answers are out of what shows', () => {
+  const s = {
+    group: { id: 'g', name: 'Crew', version: 3 },
+    members: [{ id: 'me', name: 'Sam' }, { id: 'h', name: 'Hal' }, { id: 'k', name: 'Kim' }],
+    eves: { me: { '2026-12-07': 'f------' }, h: { '2026-12-07': 'f------' }, k: { '2026-12-07': 'n------' } },
+    plans2: [
+      { id: 'p1', by: 'h', day: '2026-12-08', mins: 1140, text: 'Rude', rsvp: { h: 'in' }, late: {} },
+      { id: 'p2', by: 'k', day: '2026-12-09', mins: 1140, text: 'Pub', rsvp: { k: 'in', h: 'maybe', me: 'in' }, late: { h: 1200, me: 1260 } },
+    ],
+    seen: ['me', 'h', 'k'],
+  };
+  const before = JSON.stringify(s);
+  const v = L.withoutHidden(s, ['h'], 'me');
+  assert.deepEqual(v.members.map(m => m.id), ['me', 'k']);
+  assert.deepEqual(Object.keys(v.eves), ['me', 'k']);
+  assert.deepEqual(v.plans2.map(p => p.id), ['p2']);
+  assert.deepEqual(v.plans2[0].rsvp, { k: 'in', me: 'in' });
+  assert.deepEqual(v.plans2[0].late, { me: 1260 });
+  assert.deepEqual(L.counts(v, '2026-12-07'), [1, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(v.group, s.group);
+  // What is kept and sent is never changed.
+  assert.equal(JSON.stringify(s), before);
+  // Nobody hidden, or only me (which can't be): the group as it is.
+  assert.equal(L.withoutHidden(s, [], 'me'), s);
+  assert.equal(L.withoutHidden(s, ['me'], 'me'), s);
+  assert.equal(L.withoutHidden(s, null, 'me'), s);
+  assert.equal(L.withoutHidden(null, ['h'], 'me'), null);
+  // Someone hidden who has since left changes nothing.
+  assert.deepEqual(L.withoutHidden(s, ['gone'], 'me').members.length, 3);
 });
 
 test('notifications are asked about once, only where New plans can work, over a group with nothing open on it', () => {

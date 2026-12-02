@@ -165,11 +165,30 @@
   }
   /* ios:end */
 
-  // New plans, on the phones. It works only when the app can take pushes ('a' or
-  // 'i', from the app) and the server can send that kind (the group's `push`);
-  // the kind of push this phone can have, or false.
-  // Until the app has said (shell null), it is unknown: null, and nothing is done.
+  // New plans, on the phones: a notification when someone makes a plan. Pushes go
+  // out when the app can take them ('a' or 'i', from the app) and the server can
+  // send that kind right now (the group's `push`). The kind of push this phone
+  // can have now, or false; null while the app hasn't said.
   const pushKind = (shell, server) => shell == null ? null : (shell === 'a' || shell === 'i') && !!server && server[shell] === true ? shell : false;
+  // The New plans card on the group page: there wherever the app can take pushes,
+  // whatever the server says. 'ready' when it can be turned on; 'unable' when the
+  // server can't send right now or the phone was refused an address (the card
+  // says so, its switch off); null for no card (the app can't take pushes).
+  const plansCard = (shell, server, refused) => shell === 'a' || shell === 'i' ? (!refused && pushKind(shell, server) ? 'ready' : 'unable') : null;
+
+  // People hidden on this phone (by id), out of what the page shows of a group:
+  // their names, their evenings, their plans and their answers. Never me.
+  function withoutHidden(state, hidden, me) {
+    const out = new Set((Array.isArray(hidden) ? hidden : []).filter(id => typeof id === 'string' && id !== me));
+    if (!out.size || !state) return state;
+    const keep = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => !out.has(k)));
+    return {
+      ...state,
+      members: (state.members || []).filter(m => !out.has(m.id)),
+      eves: keep(state.eves),
+      plans2: (state.plans2 || []).filter(p => !out.has(p.by)).map(p => ({ ...p, rsvp: keep(p.rsvp), late: keep(p.late) })),
+    };
+  }
 
   // What the server last said about pushes, from a group it returned: { a, i },
   // or { old: true } for a server too old to say.
@@ -237,16 +256,17 @@
     return { sent };
   }
 
-  // Whether to ask about notifications now: only once, only when New plans can
-  // work, over a group's home with nothing open on it, and not when the reminder
-  // and New plans are both on already.
+  // Whether to ask about notifications now: only once, only when New plans can be
+  // turned on, over a group's home with nothing open on it, and not when the
+  // reminder and New plans are both on already.
   const askNotices = s => !s.asked && !!s.push && !!s.board && !s.busy && !(s.remind && s.plans);
   /* ios:cut */
 
-  // The groups the Android app looks in when a new plan wakes it, and the plans
-  // the page knows of already in each (the newest 100), so only new ones notify.
+  // The groups the Android app looks in when a new plan wakes it, the plans the
+  // page knows of already in each (the newest 100), so only new ones notify, and
+  // the people hidden there, whose plans never notify.
   function watchList(rows) {
-    return rows.filter(r => r.me).slice(0, 20).map(r => ({ id: r.id, me: r.me, seen: (r.plans || []).map(p => p.id).slice(-100) }));
+    return rows.filter(r => r.me).slice(0, 20).map(r => ({ id: r.id, me: r.me, seen: (r.plans || []).map(p => p.id).slice(-100), hide: (r.hidden || []).filter(id => id !== r.me).slice(0, 40) }));
   }
   /* ios:end */
 
@@ -289,5 +309,5 @@
     return state;
   }
 
-  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, sortPlans, replies, planTimes, pushKind, serverPush, groupTag, deviceReady, deviceOps, deviceDone, askNotices, /* ios:cut */planIcs, weeks, watchList, /* ios:end */applyOp };
+  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, sortPlans, replies, planTimes, pushKind, plansCard, withoutHidden, serverPush, groupTag, deviceReady, deviceOps, deviceDone, askNotices, /* ios:cut */planIcs, weeks, watchList, /* ios:end */applyOp };
 });
