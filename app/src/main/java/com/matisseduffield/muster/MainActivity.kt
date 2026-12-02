@@ -2,6 +2,8 @@ package com.matisseduffield.muster
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
@@ -121,7 +123,9 @@ class MainActivity : ComponentActivity() {
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     if (request.url.host == APP_HOST) return false
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                    val opened = runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }.isSuccess
+                    // An email link no app on the phone takes: the page shows the address to copy.
+                    if (!opened && request.url.scheme == "mailto") send(JSONObject().put("type", "noMail"))
                     return true
                 }
 
@@ -295,6 +299,10 @@ class MainActivity : ComponentActivity() {
             "pushToken" -> Plans.token(this) { token -> runOnUiThread { send(Plans.tokenMessage(token)) } }
             "watch" -> Plans.watch(this, msg.optJSONArray("groups") ?: JSONArray())
             "pushOff" -> Plans.off(this)
+            // The support address, from the page's sheet for when no mail app opened.
+            "copy" -> msg.optString("text").takeIf { it.isNotEmpty() && it.length <= 200 }?.let { text ->
+                runCatching { getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Muster", text)) }
+            }
             "openSettings" -> runCatching {
                 startActivity(
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),

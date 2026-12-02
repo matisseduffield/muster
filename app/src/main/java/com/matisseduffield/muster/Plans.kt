@@ -25,7 +25,8 @@ import java.util.concurrent.TimeUnit
  * New plans. When someone makes a plan, the server wakes this phone with a blank
  * push through Firebase (nothing in it: Google sees no group, plan or name). The
  * app then asks Muster itself for each group the page listed ("watch") and
- * writes a notification for each plan it hasn't seen. The page gives each group
+ * writes a notification for each plan it hasn't seen (and not for plans by
+ * people hidden in that group on this phone). The page gives each group
  * this phone's push address ("pushToken"); New plans off, it takes it back.
  *
  * Built without the four Firebase settings, Firebase never starts: there is no
@@ -42,6 +43,7 @@ object Plans {
 
     private const val GROUPS = 20
     private const val SEEN = 100
+    private const val HIDDEN = 40
     private const val PER_WAKE = 3
     private const val DAY_MS = 24 * 60 * 60 * 1000L
     // Everything a wake does is over in this long, however slow the signal.
@@ -112,9 +114,9 @@ object Plans {
     }
 
     /**
-     * The page's list replaces the stored one: up to 20 groups, each with me and
-     * the plans it knows (up to 100). Plans notified here that the page hasn't
-     * fetched yet stay seen, so none notifies twice.
+     * The page's list replaces the stored one: up to 20 groups, each with me,
+     * the plans it knows (up to 100) and the people hidden there. Plans notified
+     * here that the page hasn't fetched yet stay seen, so none notifies twice.
      */
     fun watch(context: Context, groups: JSONArray) = synchronized(this) {
         val old = load(context).associateBy { it.id }
@@ -126,7 +128,7 @@ object Plans {
             if (!ID.matches(id) || !ID.matches(me) || kept.any { it.id == id }) continue
             val seen = ids(g.optJSONArray("seen"))
             val had = old[id]?.takeIf { it.me == me }?.seen.orEmpty().filter { it !in seen }
-            kept += Watched(id, me, (seen + had).takeLast(SEEN))
+            kept += Watched(id, me, (seen + had).takeLast(SEEN), ids(g.optJSONArray("hide")).take(HIDDEN))
         }
         save(context, kept)
     }
@@ -153,7 +155,7 @@ object Plans {
                 val left = until - System.currentTimeMillis()
                 if (left <= 0) break
                 val state = runCatching { answer.get(left, TimeUnit.MILLISECONDS) }.getOrNull() ?: continue
-                for ((plan, title, body) in fresh(state, g.me, g.seen.toSet())) {
+                for ((plan, title, body) in fresh(state, g.me, g.seen.toSet(), g.hide.toSet())) {
                     if (count >= PER_WAKE) break
                     if (show(context, g.id, plan, title, body)) {
                         count++
@@ -173,11 +175,11 @@ object Plans {
     }
 
     /**
-     * The group's plans worth a notification: not seen, not mine, not answered by
-     * me, made in the last day, and on today's evening or later (an evening lasts
+     * The group's plans worth a notification: not seen, not mine, not by someone
+     * hidden here, not answered by me, made in the last day, and on today's evening or later (an evening lasts
      * until 5 the next morning, as on the page). Each as (id, title, body).
      */
-    private fun fresh(state: JSONObject, me: String, seen: Set<String>): List<Triple<String, String, String>> {
+    private fun fresh(state: JSONObject, me: String, seen: Set<String>, hide: Set<String>): List<Triple<String, String, String>> {
         val now = System.currentTimeMillis()
         val today = LocalDateTime.now().minusHours(5).toLocalDate().toString()
         val names = mutableMapOf<String, String>()
@@ -192,7 +194,7 @@ object Plans {
             val by = p.optString("by")
             val at = p.optLong("at")
             val day = p.optString("day")
-            if (!ID.matches(id) || id in seen || by == me) continue
+            if (!ID.matches(id) || id in seen || by == me || by in hide) continue
             if (p.optJSONObject("rsvp")?.has(me) == true) continue
             if (at <= now - DAY_MS || at > now + 10 * 60 * 1000L || day < today) continue
             val name = names[by]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
@@ -258,7 +260,7 @@ object Plans {
         return runCatching { manager.notify(id, notice) }.isSuccess
     }
 
-    private data class Watched(val id: String, val me: String, val seen: List<String>)
+    private data class Watched(val id: String, val me: String, val seen: List<String>, val hide: List<String> = emptyList())
 
     private fun ids(list: JSONArray?): List<String> {
         if (list == null) return emptyList()
@@ -273,12 +275,12 @@ object Plans {
         val all = JSONArray(prefs(context).getString("watch", "[]"))
         (0 until all.length()).mapNotNull { i ->
             val o = all.optJSONObject(i) ?: return@mapNotNull null
-            Watched(o.optString("id"), o.optString("me"), ids(o.optJSONArray("seen")))
+            Watched(o.optString("id"), o.optString("me"), ids(o.optJSONArray("seen")), ids(o.optJSONArray("hide")).take(HIDDEN))
         }.filter { ID.matches(it.id) && ID.matches(it.me) }
     }.getOrDefault(emptyList())
 
     private fun save(context: Context, list: List<Watched>) = prefs(context).edit {
-        putString("watch", JSONArray(list.map { JSONObject().put("id", it.id).put("me", it.me).put("seen", JSONArray(it.seen)) }).toString())
+        putString("watch", JSONArray(list.map { JSONObject().put("id", it.id).put("me", it.me).put("seen", JSONArray(it.seen)).put("hide", JSONArray(it.hide)) }).toString())
     }
 }
 
