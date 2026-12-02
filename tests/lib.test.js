@@ -298,7 +298,7 @@ test('a group gets the address only once the server has me in it and no joining 
 test('New plans: the address goes to each group on its own, counts only when the server applied it, and is taken back when off', () => {
   const day = 864e5, t0 = Date.UTC(2026, 11, 1), tok = { kind: 'a', token: 'tok-1', live: true }, yes = { device: true };
   const groups = [{ id: 'g1', me: 'm1', ready: true }, { id: 'g2', me: 'm2', ready: true }];
-  const on = (g, m, token = 'tok-1', kind = 'a') => ({ g, op: { t: 'device', m, kind, token, on: true } });
+  const on = (g, m, token = 'tok-1', kind = 'a', hide = []) => ({ g, op: { t: 'device', m, kind, token, on: true, hide } });
   const off = (g, m, token = 'tok-1') => ({ g, op: { t: 'device', m, kind: 'a', token, on: false } });
   // Off, never sent: nothing.
   assert.deepEqual(L.deviceOps(null, groups, false, tok, t0), { ops: [], rec: { sent: {} } });
@@ -317,7 +317,7 @@ test('New plans: the address goes to each group on its own, counts only when the
   assert.deepEqual(L.deviceOps(r.rec, groups, true, tok, t0 + 1000).ops, r.ops);
   // g1 applied; g2 not: only g2 goes again.
   let rec = L.deviceDone(r.rec, 'g1', r.ops[0].op, yes, t0);
-  assert.deepEqual(rec, { sent: { g1: { m: 'm1', kind: 'a', token: 'tok-1', at: t0 } } });
+  assert.deepEqual(rec, { sent: { g1: { m: 'm1', kind: 'a', token: 'tok-1', at: t0, h: '' } } });
   assert.deepEqual(L.deviceOps(rec, groups, true, tok, t0 + day).ops, [on('g2', 'm2')]);
   rec = L.deviceDone(rec, 'g2', r.ops[1].op, yes, t0);
   // Nothing new: nothing sent, and nothing changed.
@@ -359,6 +359,26 @@ test('New plans: the address goes to each group on its own, counts only when the
   assert.deepEqual(L.deviceDone(newer, 'g1', null, null, t0), { sent: {} });
   // A group without me in it never gets an address.
   assert.deepEqual(L.deviceOps(null, [{ id: 'g1', me: null, ready: true }], true, tok, t0).ops, []);
+});
+
+test('New plans: the people hidden in a group go with the address, and a change to them sends it again', () => {
+  const t0 = Date.UTC(2026, 11, 1), tok = { kind: 'i', token: 'ab', live: true }, yes = { device: true };
+  const g = hide => [{ id: 'g1', me: 'm1', ready: true, hide }];
+  // Never me, once each, at most 40.
+  let r = L.deviceOps(null, g(['h1', 'm1', 'h1', 'h2']), true, tok, t0);
+  assert.deepEqual(r.ops[0].op.hide, ['h1', 'h2']);
+  assert.equal(L.deviceOps(null, g(Array.from({ length: 50 }, (_, k) => 'x' + k)), true, tok, t0).ops[0].op.hide.length, 40);
+  let rec = L.deviceDone(r.rec, 'g1', r.ops[0].op, yes, t0);
+  assert.equal(rec.sent.g1.h, 'h1,h2');
+  // Unchanged: nothing sent.
+  assert.deepEqual(L.deviceOps(rec, g(['h1', 'h2']), true, tok, t0 + 1000).ops, []);
+  // Someone shown again, or hidden: sent at once with the new list.
+  assert.deepEqual(L.deviceOps(rec, g(['h1']), true, tok, t0 + 1000).ops[0].op.hide, ['h1']);
+  assert.deepEqual(L.deviceOps(rec, g([]), true, tok, t0 + 1000).ops[0].op.hide, []);
+  // An address recorded before lists went with it, nobody hidden: not sent again for that.
+  rec = { sent: { g1: { m: 'm1', kind: 'i', token: 'ab', at: t0 } } };
+  assert.deepEqual(L.deviceOps(rec, g([]), true, tok, t0 + 1000).ops, []);
+  assert.deepEqual(L.deviceOps(rec, g(['h1']), true, tok, t0 + 1000).ops[0].op.hide, ['h1']);
 });
 
 test('the list the Android app looks in: up to 20 groups, the newest 100 plans each', () => {

@@ -207,6 +207,9 @@
     return `"${version}-${(server.a ? 'a' : '') + (server.i ? 'i' : '') || '0'}"`;
   }
 
+  // The people hidden in a group, as the address carries them: ids, never me, at most 40.
+  const hideList = (hide, me) => [...new Set((Array.isArray(hide) ? hide : []).filter(id => typeof id === 'string' && id !== me))].slice(0, 40);
+
   // A group can be given this phone's address once the server has the group with
   // me in it (seen: who the server itself had) and no joining or naming is still
   // waiting to be sent for it.
@@ -219,7 +222,9 @@
   // server has said it applied: { sent: { <group id>: { m, kind, token, at } } }.
   // Each op goes on its own, and is kept in rec (deviceDone) only once the server
   // answers `device: true`, so one not taken is worked out again and sent next time.
-  // groups: [{ id, me, ready }] (deviceReady). tok: the address the app last said
+  // The address goes with the people hidden in that group on this phone, so the
+  // server never sends this phone their plans; a change to that list sends it again.
+  // groups: [{ id, me, ready, hide }] (deviceReady). tok: the address the app last said
   // ({ kind, token }) and whether it is still held (live). Addresses recorded that
   // aren't it (a backup restored onto another phone, say) are dropped without a
   // word to the server: they may be another phone's, still in use. With New plans
@@ -241,8 +246,9 @@
       }
       // On, but the phone hasn't said its address yet (or let it go): nothing to send.
       if (!tok || !tok.token || !tok.live || !g.me) continue;
-      if (s && s.m === g.me && s.at <= now && now - s.at < RESEND) continue;
-      ops.push({ g: g.id, op: { t: 'device', m: g.me, kind: tok.kind, token: tok.token, on: true } });
+      const hide = hideList(g.hide, g.me);
+      if (s && s.m === g.me && s.at <= now && now - s.at < RESEND && (s.h || '') === hide.join(',')) continue;
+      ops.push({ g: g.id, op: { t: 'device', m: g.me, kind: tok.kind, token: tok.token, on: true, hide } });
     }
     return { ops, rec: { sent } };
   }
@@ -251,7 +257,7 @@
   function deviceDone(rec, id, op, answer, now) {
     if (op && !(answer && answer.device === true)) return rec || { sent: {} };
     const sent = { ...((rec && rec.sent) || {}) };
-    if (op && op.on) sent[id] = { m: op.m, kind: op.kind, token: op.token, at: now };
+    if (op && op.on) sent[id] = { m: op.m, kind: op.kind, token: op.token, at: now, h: (op.hide || []).join(',') };
     else if (!op || (sent[id] && sent[id].token === op.token)) delete sent[id];
     return { sent };
   }
