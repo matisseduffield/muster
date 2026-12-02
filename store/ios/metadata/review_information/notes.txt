@@ -1,17 +1,17 @@
 Muster has no accounts or sign-in. To try it:
 
-1. Open the app and tap Start a group. A short agreement appears the first time (what others in a group can see, no offensive names or plans, reporting and removing; links to the terms and privacy policy). Tap I agree, type any name for yourself, then a name for the group.
+1. Open the app and tap Start a group. A short agreement appears the first time (what others in a group can see, no offensive names or plans, what can be reported and removed; links to the terms and privacy policy). Tap I agree, type any name for yourself, then a name for the group.
 2. The app shows a four-letter code for friends. Tap Not now.
 3. The app asks once, "Know when there's a plan". Tap Turn on notifications and allow them. This turns on New plans (a notification when someone else in your group makes a plan) and the weekly reminder (Sunday 6 pm).
 4. On the group's home, tap the circles under Your evenings: once for free (green tick), again for not free (red cross), again to clear. Who's free shows how many people are free each evening. Tap a number to see who is free that night.
-5. Tap Make a plan: type what's on, pick an evening, set the time with minus and plus, optionally add a place and a note, then Post plan. Open the plan to answer Going, Maybe or Can't. Add to calendar opens Apple's own event sheet; the place opens in Maps.
+5. Tap Make a plan: type what's on, pick an evening, set the time with minus and plus, optionally add a place and a note, then Post plan. Open the plan to answer Going, Maybe or Can't. Add to calendar opens Apple's own calendar sheet; the place opens in Maps.
 6. The button with two sliders at the top right opens the group page: the people in the group, the Weekly reminder and New plans cards (each with On and Off), Leave group, Delete group (for everyone) and Report this group. The New plans card is always there; if the server cannot deliver notifications at that moment it says "Can't be turned on right now" with its switch off.
 
 To see a New plans notification: your own plans never notify your own phone, so a second person is needed. With New plans on, leave the app. On a second iPhone or iPad, open Muster, tap I have a code, type the group's code (Invite friends shows it) and a name, then make a plan for an evening from today on. If no second device is at hand, a computer's browser at https://muster.teloone.au can join the same way. The first iPhone shows "[name] made a plan"; tapping it opens the plan. To stop misuse, notifications go out for at most three plans an hour from one person and ten plans a day in one group.
 
 Hiding, reporting and removing:
-- On the group page, tap a person: Hide this person (their name, evenings and plans no longer show in the app on this phone; a confirmation comes first), Report this person (a confirmation, then an email to us) or Remove from group (tap twice). Hidden people are listed under the people ("1 person hidden"), where each can be shown again.
+- On the group page, tap a person: Hide this person (their name, evenings and plans no longer show on this phone, and their new plans don't notify it; a confirmation comes first), Report this person (a confirmation, then an email to us) or Remove from group (tap twice). Hidden people are listed under the people ("1 person hidden"), where each can be shown again.
 - A plan someone else made has Report this plan at its foot, with a confirmation.
 - Reports open an email to us with the group's link. If no mail app is set up, the app shows our address with a Copy address button.
 
-Outside services: our server on Cloudflare (Workers and D1) keeps the groups and sends New plans through Apple's push notification service. The app behaves the same in every region and language. No other server setting, date or account changes what the app shows.
+Outside services: our server on Cloudflare (Workers and D1) keeps the groups and sends New plans through Apple's push notification service. The app behaves the same in every region. The one thing New plans depends on from the server is that delivering notifications needs the server's push keys; without them the card says it can't be turned on right now. Nothing else on the server, and no date, region or account, changes what the app shows.
