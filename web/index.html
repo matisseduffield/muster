@@ -184,10 +184,6 @@ a { color: inherit; }
 }
 .soft { font-size: .9375rem; line-height: 1.4; color: var(--muted); max-width: 30ch; }
 .bad { font-size: .9375rem; line-height: 1.4; color: var(--danger); max-width: 30ch; }
-/* The terms line sits in the space under the buttons, so the main button keeps its place on every screen. */
-.terms { position: absolute; left: 0; right: 0; bottom: max(1px, env(safe-area-inset-bottom, 0px)); margin: 0; line-height: 1.2rem; text-align: center; font-size: .8125rem; color: var(--faint); }
-.terms a { position: relative; color: var(--muted); }
-.terms a::after { content: ""; position: absolute; inset: -14px -8px; }
 /* A field that is the answer: large type on a violet line */
 .big { position: relative; display: flex; flex-direction: column; align-items: center; width: 100%; }
 .big input {
@@ -274,6 +270,8 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 /* ---- Pages and sheets over home ---- */
 .page { position: fixed; inset: 0; z-index: 11; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); outline: 0; }
 .page.rise { animation: page-in .26s var(--glide); }
+/* The page a sheet was opened from, still there under it */
+.page.under { z-index: 9; }
 @keyframes page-in { from { opacity: 0; transform: translateX(28px); } }
 .backdrop { position: fixed; inset: 0; z-index: 10; background: rgba(19, 18, 26, .74); }
 .bsheet {
@@ -369,8 +367,18 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 .seg button { flex: 1; height: 42px; padding: 0; border: 0; border-radius: 21px; background: none; color: var(--muted); font-size: 1rem; font-weight: 600; }
 .seg .on[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .seg .off[aria-pressed="true"] { background: var(--cant); color: var(--ink); }
+.seg button:disabled { color: var(--faint); }
+.remind p.unable { margin-top: 0; color: var(--ink); }
 .ends .btn { background: var(--card); color: var(--danger); }
 .report { align-self: center; margin-top: 6px; }
+.people .link { margin: -8px 0 -6px; }
+/* A person's sheet: what can be done about them, one under another */
+.acts { display: flex; flex-direction: column; gap: 10px; }
+.btn.warn { color: var(--danger); }
+/* The agreement: a few short lines, then the two documents */
+.rules { align-self: center; max-width: 320px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; text-align: center; font-size: 1rem; line-height: 1.4; }
+.docs { display: flex; justify-content: center; margin: -6px 0 -4px; }
+.addr { align-self: center; max-width: 100%; padding: 4px 0 6px; font-size: 1.25rem; font-weight: 600; overflow-wrap: anywhere; text-align: center; -webkit-user-select: text; user-select: text; }
 
 /* About */
 .about-id { padding: 28px 16px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
@@ -501,8 +509,24 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   function forget(id) {
     saved = saved.filter(s => s.id !== id); ls.set('muster.groups', saved); ls.del('muster.g.' + id);
     if (ls.get('muster.last', '') === id) ls.del('muster.last');
+    if (hiddenIn(id).length) setHidden(id, []);
     schedule();
   }
+
+  // People hidden in a group, on this phone only: { <group id>: [member ids] }.
+  function hiddenIn(id) { const h = ls.get('muster.hidden', {}); return h && typeof h === 'object' && Array.isArray(h[id]) ? h[id] : []; }
+  function setHidden(id, list) {
+    const h = ls.get('muster.hidden', {}), all = h && typeof h === 'object' && !Array.isArray(h) ? h : {};
+    if (list.length) all[id] = list; else delete all[id];
+    ls.set('muster.hidden', all);
+    schedule();
+  }
+  // The open group as it shows here: without the people hidden in it.
+  const visible = () => L.withoutHidden(G.state, hiddenIn(G.id), G.me);
+
+  // The few lines agreed to before starting or joining a group, once. Someone who
+  // was in a group before they were asked is not asked.
+  if (saved.length && !ls.get('muster.agreed', false)) ls.set('muster.agreed', true);
 
   // The weekly reminder. The phone shows it by itself: on Sunday at 6 pm, for each
   // week ahead whose evenings you haven't all marked in one of your groups.
@@ -549,14 +573,15 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     tell({ type: 'notify', items });
   }
 
-  // Whether New plans can work on this phone: the app says it can take pushes
-  // ('a' or 'i'), and the server says it can send them (`push` in each group it
-  // returns; an older server has none, which is no). Not knowing yet (the app
-  // hasn't said) is not no: nothing is done until it has. While either says no,
-  // the offer is hidden and nothing is sent, but New plans stays as it was and
-  // so does what was registered; it carries on when both say yes again.
-  let shellPush = null;
-  const pushKind = () => L.pushKind(shellPush, ls.get('muster.server', null));
+  // New plans. Its card is on the group page wherever the app can take pushes
+  // ('a' or 'i', as the app says). It can be turned on while the server can send
+  // that kind too (`push` in each group it returns; an older server has none,
+  // which is no) and the phone has not been refused an address. Otherwise the
+  // card says it can't be turned on right now, its switch off, and nothing is
+  // sent. Not knowing yet (the app hasn't said) is not no.
+  let shellPush = null, shellRefused = false;
+  const pushKind = () => L.pushKind(shellRefused ? false : shellPush, ls.get('muster.server', null));
+  const plansCard = () => L.plansCard(shellPush, ls.get('muster.server', null), shellRefused);
   function serverSaid(got) {
     const now = L.serverPush(got);
     if (JSON.stringify(now) === JSON.stringify(ls.get('muster.server', null))) return;
@@ -630,7 +655,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   function sendWatch() {
     // The app hasn't said yet whether it can take pushes: nothing to tell it.
     if (pushKind() === null) return;
-    const groups = plansOn() && pushKind() ? L.watchList(saved.map(g => { const c = ls.get('muster.g.' + g.id, null); return { id: g.id, me: g.me, plans: c && c.state && c.state.plans2 }; })) : [];
+    const groups = plansOn() && pushKind() ? L.watchList(saved.map(g => { const c = ls.get('muster.g.' + g.id, null); return { id: g.id, me: g.me, plans: c && c.state && c.state.plans2, hidden: hiddenIn(g.id) }; })) : [];
     const next = JSON.stringify(groups);
     if (next === watched) return;
     watched = next;
@@ -824,6 +849,13 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     if (/* ios:cut */shell && /* ios:end */pushKind() && !ls.get('muster.asked', false)) { ls.set('muster.asked', true); return toStep(4, '/g/' + G.id, { ask }); }
     finish(ask);
   }
+  // The agreement, the first time a group is started or joined on this phone; then on to what was asked.
+  let agreeNext = null, afterAgree = null;
+  function agreeFirst(then) {
+    if (ls.get('muster.agreed', false)) return then();
+    agreeNext = then;
+    openSheet({ kind: 'agree' });
+  }
   // A flow is over: back to where it began, which becomes the group, with its evenings asked for.
   let finishing = null;
   function finish(ask) {
@@ -839,6 +871,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   }
   window.addEventListener('popstate', () => {
     if (finishing) { history.replaceState(null, '', '/g/' + finishing.id); return onFinish(); }
+    // Agreed: the agreement's sheet has gone, and on to what was asked.
+    if (afterAgree) { const f = afterAgree; afterAgree = null; ui.stack.length = Math.min(ui.stack.length, st().sheet || 0); renderSheet(); return f(); }
     // Back from the question about notifications is Not now: on to the group,
     // never back to the code or the name.
     if (onAsk) { const a = onAsk; onAsk = null; return finish(a.ask); }
@@ -873,7 +907,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     /* ios:cut */
     document.title = G && G.state && view === 'board' ? `${G.state.group.name} · Muster` : 'Muster';
     /* ios:end */
-    if (view !== 'board' && ui.stack.length && !ui.stack.every(s => s.kind === 'about' || s.kind === 'claim')) { ui.stack = []; renderSheet(); }
+    if (view !== 'board' && ui.stack.length && !ui.stack.every(s => ANYWHERE.has(s.kind) || s.kind === 'claim')) { ui.stack = []; renderSheet(); }
     if (view === 'board') return drawBoard();
     const k = view === 'flow' ? 'f' + (st().step === 'code' ? 'code' : st().step || 0) : view;
     drawStage(k === 'fcode' ? 'code' : k);
@@ -941,7 +975,6 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     lit.style.opacity = c.mid;
   }
 
-  const TERMS = '<p class="terms">By continuing you agree to the <a href="https://teloone.au/apps/muster/terms/" rel="noreferrer">terms</a>. <a href="https://teloone.au/apps/muster/privacy/" rel="noreferrer">Privacy</a></p>';
   const tiles = (v, at) => `<span class="tiles" aria-hidden="true">${[0, 1, 2, 3].map(k => `<i${at && k === v.length ? ' class="at"' : ''}>${esc(v[k] || '')}</i>`).join('')}</span>`;
   const BAD = { none: 'No group has that code. Codes last a week.', many: "Too many tries. Wait an hour, or open the group's link.", net: "Can't reach Muster. Check your connection." };
   const field = (name, label, value, max, extra = '') => `<div class="big"><input type="text" name="${name}" maxlength="${max}" aria-label="${label}" value="${esc(value)}" required autocapitalize="words" autocorrect="off" spellcheck="false"${extra}></div>`;
@@ -951,7 +984,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     const back = k !== 'f0' && k !== 'loading' && k !== 'gone' || (k === 'gone' && !!st().fd);
     if (k === 'f0') return { back, dash: 0, tall: 1,
       body: `<h1 class="xl">Muster</h1><p class="lead">Find the time that suits everyone</p>`,
-      foot: `<button class="cta" data-act="start">Start a group</button><button class="under" data-act="havecode">I have a code</button>${TERMS}` };
+      foot: `<button class="cta" data-act="start">Start a group</button><button class="under" data-act="havecode">I have a code</button>` };
     if (k === 'f1') return { back, dash: 1, tall: 1,
       body: `<h1 class="ask">What should your<br>friends call you?</h1><form id="sf" data-form="name" autocomplete="off">${field('me', 'Your name', ls.get('muster.name', ''), 24, ' enterkeyhint="next"')}</form>`,
       foot: `<button class="cta" form="sf">Next</button><span class="under-sp"></span>` };
@@ -979,7 +1012,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       return { back: !!st().fd || saved.length > 0, dash: 0,
         body: `<div class="kicked"><span class="kick">You're invited to</span><h1 class="inv">${esc(s.group.name)}</h1></div>
           <form id="sf" data-form="join" autocomplete="off" style="width:100%">${field('me', 'Your name', ls.get('muster.name', ''), 24, ' placeholder="Your name" enterkeyhint="done"')}</form>${n >= FULL ? '<p class="soft" role="status">This group is full.</p>' : ui.dup ? `<p class="soft" role="status">${esc(ui.dupName)} is already in this group.</p>` : ''}`,
-        foot: `<button class="cta" form="sf">${ui.dup ? 'Join anyway' : 'Join'}</button>${n ? `<button class="under" data-act="claim">I'm already in this group</button>` : '<span class="under-sp"></span>'}${TERMS}` };
+        foot: `<button class="cta" form="sf">${ui.dup ? 'Join anyway' : 'Join'}</button>${n ? `<button class="under" data-act="claim">I'm already in this group</button>` : '<span class="under-sp"></span>'}` };
     }
     if (k === 'loading') return { back, dash: 0, body: `<p class="lead" role="status">Finding the group</p>`, foot: '<span class="under-sp"></span>' };
     if (k === 'failed') return { back: true, dash: 0,
@@ -1107,8 +1140,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   }
   const letters = (w, now) => { const ti = L.todayIn(w, now); return `<div class="row7 letters" aria-hidden="true">${L.DAYS.map((d, i) => `<span${i === ti ? ' class="now"' : ''}>${d[0]}</span>`).join('')}</div>`; };
 
-  function ticket(p) {
-    const s = G.state, d = L.parse(p.day), r = L.replies(s, p), mine = (p.rsvp || {})[G.me];
+  function ticket(p, s) {
+    const d = L.parse(p.day), r = L.replies(s, p), mine = (p.rsvp || {})[G.me];
     const tag = mine === 'in' ? `<span class="tag in">You're going</span>` : mine === 'maybe' ? `<span class="tag maybe">Maybe</span>` : '';
     return `<button class="ticket" data-act="plan" data-p="${p.id}" aria-label="${esc(p.text)}, ${L.planWhen(p)}, ${r.in.length} going${mine === 'in' ? ". You're going" : mine === 'maybe' ? '. You said maybe' : ''}">
       <span class="stub" aria-hidden="true"><small>${L.SHORT[L.dayOf(p.day)].toUpperCase()}</small><b>${d.getDate()}</b><small>${L.MON[d.getMonth()].toUpperCase()}</small></span>
@@ -1117,7 +1150,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   }
 
   function board() {
-    const s = G.state, now = new Date(), w = ui.week, n = s.members.length;
+    const s = visible(), now = new Date(), w = ui.week, n = s.members.length;
     const sum = L.summary(s, w, now), e = L.eves(s, G.me, w), sel = ui.sel;
     const free = sel >= 0 ? L.freeOn(s, w, sel) : [];
     const chips = [...free.filter(m => m.id !== G.me).sort(byName), ...free.filter(m => m.id === G.me)];
@@ -1145,7 +1178,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
           <h2 style="margin:0"><button class="cap" data-act="evenings">Your evenings</button></h2>
           <div class="row7" role="group" aria-label="Your evenings">${L.DAYS.map((d, i) => `<button class="c7 mine${MARK[e[i]] || ''}" data-act="eve" data-d="${i}" aria-label="${d} evening, ${SAID[e[i]] || SAID['-']}"${L.isGone(w, i, now) ? ' disabled' : ''}><i data-k="m${i}" data-sig="${e[i]}">${e[i] === 'n' ? CROSS : TICK}</i></button>`).join('')}</div>
         </section>
-        ${plans.map(ticket).join('')}
+        ${plans.map(p => ticket(p, s)).join('')}
       </main>
       <div class="dock">${main}</div>
     </div>`;
@@ -1165,15 +1198,18 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   // ---- Pages and sheets over home ----
 
   const top = () => ui.stack[ui.stack.length - 1];
-  const SHEETS = new Set(['groups', 'claim', 'me', 'ask']);
+  const SHEETS = new Set(['groups', 'claim', 'me', 'ask', 'person', 'hidden', 'report', 'nomail', 'agree']);
+  // Sheets and pages that can be open with no group showing.
+  const ANYWHERE = new Set(['about', 'nomail', 'agree']);
   const pageHead = (t, shut, right = '') => `<header class="phead${t === 'About' ? ' about' : ''}"><button class="round" data-act="close" aria-label="${shut ? 'Close' : 'Back'}">${shut ? SHUT : LEFT}</button><h2 id="sh-t">${t}</h2>${right}</header>`;
-  const planOf = id => ((G && G.state && G.state.plans2) || []).find(p => p.id === id);
+  // A plan as it shows here: none for one made by someone hidden.
+  const planOf = id => ((G && G.state && visible().plans2) || []).find(p => p.id === id);
 
   function groupsSheet() {
     const now = new Date();
     const rows = saved.map(g => {
       const c = ls.get('muster.g.' + g.id, null), s = c && c.state;
-      const line = s && s.members ? weekWords({ eves: {}, plans2: [], ...s }, now) : '';
+      const line = s && s.members ? weekWords(L.withoutHidden({ eves: {}, plans2: [], ...s }, hiddenIn(g.id), g.me), now) : '';
       const cur = G && g.id === G.id;
       return `<button class="grow${cur ? ' cur' : ''}" data-act="open" data-id="${g.id}"${cur ? ' aria-current="true"' : ''}><b>${esc(g.name || 'Group')}</b>${line ? `<span>${line}</span>` : ''}</button>`;
     }).join('');
@@ -1200,6 +1236,51 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       <div><button class="cta" data-act="pushyes">Turn on notifications</button><button class="under" data-act="pushno">Not now</button></div>`;
   }
 
+  // Someone in the group, tapped on the group page: hide them on this phone, report
+  // them, or remove them from the group. Hiding and reporting each ask first.
+  function personSheet(sh) {
+    const m = L.member(G.state, sh.id), name = esc(m.name);
+    if (sh.step === 'hide') return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">Hide ${name}?</h2>
+      <p class="bs-p">Their name, evenings and plans won't show on this phone.</p>
+      <div><button class="cta" data-act="hide">Hide</button><button class="under" data-act="close">Cancel</button></div>`;
+    if (sh.step === 'report') return reportSheet(`Report ${name}?`, mailto('Report someone in a Muster group', `${SITE}/g/${G.id}\nPerson: ${m.name} (${m.id})\n\nWhat's wrong: `));
+    const sure = ui.confirm === 'remove:' + m.id;
+    return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">${name}</h2>
+      <div class="acts"><button class="btn" data-act="hideask">Hide this person</button><button class="btn" data-act="reportask">Report this person</button>
+      <button class="btn warn${sure ? ' armed' : ''}" data-act="remove">${sure ? 'Tap again to remove' : 'Remove from group'}</button></div>`;
+  }
+  // A report goes to us by email, with the link to the group (and the plan or person) in it.
+  const SUPPORT = 'support@teloone.au';
+  const mailto = (subject, body) => `mailto:${SUPPORT}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  function reportSheet(title, href) {
+    return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">${title}</h2>
+      <p class="bs-p">This opens an email to us with a link to the group.</p>
+      <div><a class="cta" href="${esc(href)}" data-mail>Report</a><button class="under" data-act="close">Cancel</button></div>`;
+  }
+  function planReportSheet(sh) {
+    const p = planOf(sh.id);
+    return reportSheet('Report this plan?', mailto('Report a Muster plan', `${SITE}/g/${G.id}\nPlan: ${p.text} (${p.id})\n\nWhat's wrong: `));
+  }
+  // The people hidden in this group, and the way to show each again.
+  const hiddenHere = () => hiddenIn(G.id).filter(id => id !== G.me && L.member(G.state, id));
+  function hiddenSheet() {
+    const rows = hiddenHere().map(id => `<button class="grow name" data-act="unhide" data-id="${id}"><b>${esc(L.member(G.state, id).name)}</b><span>Show again</span></button>`).join('');
+    return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">Hidden</h2><div class="groups">${rows}</div>`;
+  }
+  // An email link that no mail app on the phone took: the address, to copy.
+  function noMailSheet() {
+    return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">No mail app</h2>
+      <p class="addr">${SUPPORT}</p>
+      <div><button class="cta" data-act="copymail">Copy address</button><button class="under" data-act="close">Close</button></div>`;
+  }
+  // Before the first group started or joined on this phone.
+  function agreeSheet() {
+    return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">Before you start</h2>
+      <ul class="rules"><li>Everyone in a group sees each other's names, evenings and plans.</li><li>No offensive or abusive names or plans.</li><li>Groups, plans and people can be reported and removed.</li></ul>
+      <div class="docs"><a class="link" href="https://teloone.au/apps/muster/terms/" rel="noreferrer">Terms of use</a><a class="link" href="https://teloone.au/apps/muster/privacy/" rel="noreferrer">Privacy policy</a></div>
+      <button class="cta" data-act="agree">I agree</button>`;
+  }
+
   // The group's code, large enough to read out across a room.
   function invitePage(sh) {
     const code = sh.code || '';
@@ -1214,7 +1295,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   }
 
   function planPage(sh) {
-    const s = G.state, p = planOf(sh.id), r = L.replies(s, p), mine = (p.rsvp || {})[G.me] || '', by = L.member(s, p.by);
+    const s = visible(), p = planOf(sh.id), r = L.replies(s, p), mine = (p.rsvp || {})[G.me] || '', by = L.member(s, p.by);
     const mayEdit = p.by === G.me || !by, late = p.late || {}, now = new Date();
     const from = by ? `From ${by.id === G.me ? 'you' : esc(by.name)}` : '';
     const note = p.note ? esc(p.note) + (/[.!?]$/.test(p.note) ? ' ' : '. ') : '';
@@ -1244,13 +1325,14 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
           <div class="cols">${col('in', 'Going')}${col('maybe', 'Maybe')}${col('out', "Can't")}</div>
         </section>
         <div class="late">${lateBit}</div>
+        ${p.by !== G.me ? '<button class="link" data-act="reportplan">Report this plan</button>' : ''}
       </div>
       <div class="dock"><button class="cta plain" data-act="cal">Add to calendar</button></div>
     </div>`;
   }
 
   function newPage(sh) {
-    const s = G.state, now = new Date(), c = L.counts(s, sh.w), n = s.members.length, f = c[sh.d];
+    const s = visible(), now = new Date(), c = L.counts(s, sh.w), n = s.members.length, f = c[sh.d];
     const min = Math.min(480, sh.start), max = 1410;
     return `<div class="screen">
       ${pageHead(sh.id ? 'Edit plan' : 'New plan', true)}
@@ -1288,14 +1370,15 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     return `<svg viewBox="0 0 76 76" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6].map(arc).join('')}<circle cx="38" cy="38" r="25" fill="${me ? '#9C8AFF' : '#5540C2'}"/><text x="38" y="38" text-anchor="middle" dominant-baseline="central" font-size="21" font-weight="600" fill="${me ? '#16151D' : '#F3EFFF'}" font-family="Hanken Grotesk, sans-serif">${esc(initial)}</text></svg>`;
   }
   function groupPage() {
-    const s = G.state, w = L.weekKey(new Date()), n = s.members.length;
+    const s = visible(), w = L.weekKey(new Date()), n = s.members.length, hid = hiddenHere();
     const list = [...s.members.filter(m => m.id === G.me), ...s.members.filter(m => m.id !== G.me)];
     const person = m => {
-      const me = m.id === G.me, e = L.eves(s, m.id, w), k = [...e].filter(x => x === 'f').length, sure = ui.confirm === 'remove:' + m.id;
-      const said = `${me ? 'You, ' : ''}${esc(m.name)}: free ${k} ${k === 1 ? 'evening' : 'evenings'} this week. ${me ? 'Change your name' : sure ? 'Tap again to remove' : 'Remove'}`;
-      return `<button class="person${me ? ' me' : ''}" data-act="person" data-id="${m.id}" aria-label="${said}">${ring(e, me, [...m.name.trim()][0] || '?')}<b class="${sure ? 'armed' : ''}" aria-hidden="true">${me ? 'You' : sure ? 'Tap again to remove' : esc(m.name)}</b></button>`;
+      const me = m.id === G.me, e = L.eves(s, m.id, w), k = [...e].filter(x => x === 'f').length;
+      const said = `${me ? 'You, ' : ''}${esc(m.name)}: free ${k} ${k === 1 ? 'evening' : 'evenings'} this week${me ? '. Change your name' : ''}`;
+      return `<button class="person${me ? ' me' : ''}" data-act="person" data-id="${m.id}" aria-label="${said}">${ring(e, me, [...m.name.trim()][0] || '?')}<b aria-hidden="true">${me ? 'You' : esc(m.name)}</b></button>`;
     };
-    const on = remindOn(), pl = plansOn();
+    // New plans can be turned on (ready), or can't right now (unable): then its switch is off and the card says so.
+    const on = remindOn(), card = plansCard(), pl = card === 'ready' && plansOn();
     return `<div class="screen">
       ${pageHead('Group')}
       <div class="grow-1">
@@ -1303,15 +1386,17 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         <section class="card people" aria-label="${people(n)}">
           <h3 class="cap">${people(n)}</h3>
           <div class="discs4">${list.map(person).join('')}<button class="person inv" data-act="invite" aria-label="Invite someone"><span class="add" aria-hidden="true"><span>${ADD}</span></span><b>Invite</b></button></div>
+          ${hid.length ? `<button class="link" data-act="hidden">${people(hid.length)} hidden</button>` : ''}
         </section>
         ${/* ios:cut */!shell ? '' : /* ios:end */`<section class="card remind" aria-labelledby="rm-t"><div><h3 id="rm-t">Weekly reminder</h3><p>A notification every Sunday at 6 pm to mark your evenings for the week ahead.</p></div>
           <div class="seg" role="group" aria-labelledby="rm-t"><button class="on" data-act="remind" data-v="on" aria-pressed="${on}">On</button><button class="off" data-act="remind" data-v="off" aria-pressed="${!on}">Off</button></div></section>
-        ${pushKind() ? `<section class="card remind" aria-labelledby="np-t"><div><h3 id="np-t">New plans</h3><p>A notification when someone in one of your groups makes a plan.</p></div>
-          <div class="seg" role="group" aria-labelledby="np-t"><button class="on" data-act="plans" data-v="on" aria-pressed="${pl}">On</button><button class="off" data-act="plans" data-v="off" aria-pressed="${!pl}">Off</button></div></section>` : ''}`}
+        ${card ? `<section class="card remind" aria-labelledby="np-t"><div><h3 id="np-t">New plans</h3><p>A notification when someone in one of your groups makes a plan.</p></div>
+          <div class="seg" role="group" aria-labelledby="np-t"><button class="on" data-act="plans" data-v="on" aria-pressed="${pl}"${card === 'ready' ? '' : ' disabled'}>On</button><button class="off" data-act="plans" data-v="off" aria-pressed="${!pl}">Off</button></div>
+          ${card === 'ready' ? '' : `<p class="unable" role="status">Can't be turned on right now.</p>`}</section>` : ''}`}
       </div>
       <div class="dock flat ends" style="display:flex;flex-direction:column;gap:6px">
         <div class="pair"><button class="btn${ui.confirm === 'leave' ? ' armed' : ''}" data-act="leave">${ui.confirm === 'leave' ? 'Tap again to leave' : 'Leave group'}</button><button class="btn${ui.confirm === 'wipe' ? ' armed' : ''}" data-act="wipe">${ui.confirm === 'wipe' ? 'Tap again to delete' : 'Delete group'}</button></div>
-        ${/* ios:cut */!shell ? '' : /* ios:end */`<a class="link report" href="mailto:support@teloone.au?subject=${encodeURIComponent('Report a Muster group')}&amp;body=${encodeURIComponent(`${SITE}/g/${G.id}\n\nWhat's wrong: `)}">Report this group</a>`}
+        <a class="link report" href="${esc(mailto('Report a Muster group', `${SITE}/g/${G.id}\n\nWhat's wrong: `))}">Report this group</a>
       </div>
     </div>`;
   }
@@ -1360,22 +1445,34 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   }
 
   let sheetDrawn = '';
+  const sheetHtml = sh => sh.kind === 'groups' ? groupsSheet() : sh.kind === 'claim' ? claimSheet() : sh.kind === 'me' ? meSheet() : sh.kind === 'ask' ? askSheet()
+    : sh.kind === 'person' ? personSheet(sh) : sh.kind === 'hidden' ? hiddenSheet() : sh.kind === 'report' ? planReportSheet(sh)
+    : sh.kind === 'nomail' ? noMailSheet() : sh.kind === 'agree' ? agreeSheet()
+    : sh.kind === 'invite' ? invitePage(sh) : sh.kind === 'plan' ? planPage(sh) : sh.kind === 'new' ? newPage(sh)
+    : sh.kind === 'group' ? groupPage() : sh.kind === 'evenings' ? evePage(sh) : aboutPage();
+  // What a sheet stands on: something gone from the group (a plan deleted, a person removed or hidden).
+  const lost = sh => ((sh.kind === 'plan' || sh.kind === 'report' || (sh.kind === 'new' && sh.id)) && !planOf(sh.id)) || (sh.kind === 'person' && !(G && G.state && L.member(visible(), sh.id)));
   function renderSheet(quiet) {
     const sh = top();
-    const ok = sh && (view === 'board' || sh.kind === 'about' || (sh.kind === 'claim' && view === 'join'));
+    const ok = sh && (view === 'board' || ANYWHERE.has(sh.kind) || (sh.kind === 'claim' && view === 'join'));
     if (!ok) {
-      if (ui.stack.length && view !== 'board') ui.stack = ui.stack.filter(x => x.kind === 'about');
+      if (ui.stack.length && view !== 'board') ui.stack = ui.stack.filter(x => ANYWHERE.has(x.kind));
       sheetRoot.innerHTML = ''; sheetDrawn = ''; sheetRoot.dataset.k = ''; app.inert = false; document.body.style.overflow = '';
       return;
     }
-    // A plan deleted while it was open.
-    if ((sh.kind === 'plan' || (sh.kind === 'new' && sh.id)) && !planOf(sh.id)) { ui.stack.pop(); history.back(); toast('That plan was deleted.'); return renderSheet(); }
-    const html = sh.kind === 'groups' ? groupsSheet() : sh.kind === 'claim' ? claimSheet() : sh.kind === 'me' ? meSheet() : sh.kind === 'ask' ? askSheet()
-      : sh.kind === 'invite' ? invitePage(sh) : sh.kind === 'plan' ? planPage(sh) : sh.kind === 'new' ? newPage(sh)
-      : sh.kind === 'group' ? groupPage() : sh.kind === 'evenings' ? evePage(sh) : aboutPage();
+    // A plan deleted while it was open, or a person gone.
+    if (view === 'board' && lost(sh)) { ui.stack.pop(); history.back(); if (sh.kind === 'plan') toast('That plan was deleted.'); return renderSheet(); }
+    const html = sheetHtml(sh);
     if (quiet && html === sheetDrawn) return;
     const id = sh.kind + ':' + (sh.id || '') + ':' + ui.stack.length, same = sheetRoot.dataset.k === id;
-    const box = sheetRoot.querySelector('.page, .bsheet'), y = same && box ? box.scrollTop : 0;
+    const box = sheetRoot.querySelector('.bsheet, .page:not(.under)'), y0 = same && box ? box.scrollTop : 0;
+    // A sheet over a page leaves the page showing under it, where it was scrolled to.
+    const was = sheetRoot.querySelector('.page'), wasY = was ? was.scrollTop : 0, wasUnder = !!(was && was.classList.contains('under'));
+    const below = SHEETS.has(sh.kind) ? ui.stack[ui.stack.length - 2] : null;
+    const under = below && !SHEETS.has(below.kind) && view === 'board' && !lost(below) ? sheetHtml(below).replace(' id="sh-t"', '') : '';
+    // Back on a page from the sheet over it: it stays where it was, without arriving again.
+    const back = !same && !SHEETS.has(sh.kind) && wasUnder;
+    const y = back ? wasY : y0;
     // Whatever is half typed survives the redraw, and so does the cursor.
     const typed = {}, at = document.activeElement, focused = same && at && at.tagName === 'INPUT' && sheetRoot.contains(at) ? at.name : '';
     const key = same ? focusKey(at) : '';
@@ -1383,13 +1480,15 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     const sel = focused ? [at.selectionStart, at.selectionEnd] : null;
     sheetDrawn = html;
     sheetRoot.dataset.k = id;
-    const up = same ? '' : ' rise';
+    const up = same || back ? '' : ' rise', dim = same || (wasUnder && SHEETS.has(sh.kind)) ? '' : ' rise';
     sheetRoot.innerHTML = SHEETS.has(sh.kind)
-      ? `<div class="backdrop${up}" data-act="close"></div><div class="bsheet${up}" role="dialog" aria-modal="true" aria-labelledby="sh-t" tabindex="-1">${html}</div>`
+      ? `${under ? `<div class="page under" inert>${under}</div>` : ''}<div class="backdrop${dim}" data-act="close"></div><div class="bsheet${up}" role="dialog" aria-modal="true" aria-labelledby="sh-t" tabindex="-1">${html}</div>`
       : `<div class="page${up}" role="dialog" aria-modal="true" aria-labelledby="sh-t" tabindex="-1">${html}</div>`;
     app.inert = true;
     document.body.style.overflow = 'hidden';
-    const nbox = sheetRoot.querySelector('.page, .bsheet');
+    const low = sheetRoot.querySelector('.page.under');
+    if (low) low.scrollTop = wasY;
+    const nbox = sheetRoot.querySelector('.bsheet, .page:not(.under)');
     sheetRoot.querySelectorAll('input').forEach(el => {
       if (el.name in typed) el.value = typed[el.name];
       if (el.name === focused) { el.focus({ preventScroll: true }); try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
@@ -1419,7 +1518,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   // A message sits just above the screen's own buttons at the foot, never on them.
   function toast(t) {
     // The page or sheet on top, if there is one; home or the question screen if not.
-    const docks = [...(ui.stack.length ? sheetRoot : app).querySelectorAll('.dock, .st-foot, .bsheet')];
+    const docks = [...(ui.stack.length ? sheetRoot : app).querySelectorAll('.dock, .st-foot, .bsheet')].filter(el => !el.closest('.under'));
     const d = docks.find(el => el.getClientRects().length), top = d ? d.getBoundingClientRect().top : innerHeight;
     toastEl.style.bottom = (top < innerHeight - 8 ? innerHeight - top + 10 : 24) + 'px';
     toastEl.textContent = t; toastEl.classList.add('show');
@@ -1488,7 +1587,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
 
   const acts = {
     back() { if (st().fd) history.back(); else go('/', true); },
-    start() { toStep(1); },
+    start() { agreeFirst(() => toStep(1)); },
     havecode() { toStep('code'); },
     notnow() { joined(true); },
     home() { go('/', true); },
@@ -1584,15 +1683,44 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     shareLink() { send(`${G.state.group.name}: when are you free?`); if (view === 'flow') joined(true); },
     person(d) {
       if (d.id === G.me) return openSheet({ kind: 'me' });
-      if (sure('remove:' + d.id)) push({ t: 'member', id: d.id, removed: true });
+      openSheet({ kind: 'person', id: d.id, step: '' });
+    },
+    hideask() { top().step = 'hide'; renderSheet(); },
+    reportask() { top().step = 'report'; renderSheet(); },
+    // Hidden on this phone only: the group and the server are not told.
+    hide() {
+      const id = top().id;
+      setHidden(G.id, [...hiddenIn(G.id).filter(x => x !== id), id]);
+      closeSheet(); render();
+    },
+    // Taken out of the group, for everyone: two taps.
+    remove() {
+      const id = top().id;
+      if (!sure('remove:' + id)) return renderSheet();
+      closeSheet();
+      push({ t: 'member', id, removed: true });
       renderSheet(); render();
+    },
+    hidden() { openSheet({ kind: 'hidden' }); },
+    unhide(d) {
+      setHidden(G.id, hiddenIn(G.id).filter(x => x !== d.id));
+      if (!hiddenHere().length) closeSheet(); else renderSheet();
+      render();
+    },
+    reportplan() { openSheet({ kind: 'report', id: top().id }); },
+    copymail() { closeSheet(); /* ios:cut */if (shell) /* ios:end */tell({ type: 'copy', text: SUPPORT }); toast('Address copied'); },
+    agree() {
+      ls.set('muster.agreed', true);
+      const then = agreeNext; agreeNext = null;
+      ui.stack.pop(); renderSheet();
+      if ((st().sheet || 0) > ui.stack.length) { afterAgree = then || (() => {}); history.back(); } else if (then) then();
     },
     remind(d) {
       if (d.v === 'on') { if (!remindOn()) { wanted.add('remind'); tell({ type: blocked ? 'openSettings' : 'askNotifications' }); } return; }
       ls.set('muster.remind', false); schedule(); renderSheet();
     },
     plans(d) {
-      if (d.v === 'on') { if (!plansOn()) { wanted.add('plans'); tell({ type: blocked ? 'openSettings' : 'askNotifications' }); } return; }
+      if (d.v === 'on') { if (!pushKind()) return; if (!plansOn()) { wanted.add('plans'); tell({ type: blocked ? 'openSettings' : 'askNotifications' }); } return; }
       if (plansOn()) plansOff();
       schedule(); renderSheet();
     },
@@ -1642,7 +1770,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       });
     },
     // I'm already in this group: which one.
-    claim() { openSheet({ kind: 'claim' }); },
+    claim() { agreeFirst(() => openSheet({ kind: 'claim' })); },
     pick(d) { G.me = d.id; remember(G); ui.stack = []; joined(false); },
   };
 
@@ -1695,10 +1823,14 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       ls.set('muster.name', mine);
       const twin = G.state.members.find(m => m.name.toLowerCase() === mine.toLowerCase());
       if (twin && ui.dup !== mine.toLowerCase()) { ui.dup = mine.toLowerCase(); ui.dupName = twin.name; return render(); }
-      G.me = rid();
-      push({ t: 'member', id: G.me, name: mine });
-      remember(G);
-      joined(true);
+      const g = G;
+      agreeFirst(() => {
+        if (g !== G || G.me) return;
+        G.me = rid();
+        push({ t: 'member', id: G.me, name: mine });
+        remember(G);
+        joined(true);
+      });
     },
     me(f) {
       const name = clean(f.name.value, 24);
@@ -1741,6 +1873,15 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-act="time"]')) e.preventDefault(); });
 
   document.addEventListener('click', e => {
+    // A report: the email opens, and the sheet that asked goes.
+    const mail = e.target.closest('a[data-mail]');
+    if (mail) {
+      e.preventDefault();
+      const sh = top();
+      location.href = mail.href;
+      setTimeout(() => { if (top() === sh) closeSheet(); }, 0);
+      return;
+    }
     const nav = e.target.closest('a[data-nav]');
     if (nav && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); return go(nav.getAttribute('href'), nav.hasAttribute('data-swap')); }
     const el = e.target.closest('[data-act]');
@@ -1789,9 +1930,10 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.type === 'info') {
         if (typeof m.version === 'string') appVersion = m.version.slice(0, 20);
-        // Whether the app can take pushes: 'a' or 'i', or not at all (for now: New
-        // plans stays as it is, and carries on when pushes can work again).
+        // Whether the app can take pushes ('a' or 'i', or not at all), and whether
+        // the phone was refused an address for them.
         shellPush = m.push === 'a' || m.push === 'i' ? m.push : false;
+        shellRefused = m.pushFailed === true;
         // Notifications switched off in Settings: the reminder and New plans are off too.
         if (!m.notifications && remindOn()) ls.set('muster.remind', false);
         if (!m.notifications && plansOn()) plansOff();
@@ -1814,6 +1956,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       }
       // A new plan somewhere: the open group is fetched now.
       if (m.type === 'wake' && G && G.id) sync();
+      // An email link no mail app took: the address, to copy.
+      if (m.type === 'noMail' && !(top() && top().kind === 'nomail')) openSheet({ kind: 'nomail' });
     };
     tell({ type: 'hello' });
     // Back from Settings, or from anywhere: ask again whether notifications are allowed.
