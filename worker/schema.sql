@@ -97,12 +97,14 @@ CREATE TABLE IF NOT EXISTS codes (
 CREATE INDEX IF NOT EXISTS codes_group ON codes (group_id);
 -- A phone's push address in a group (migrate-4.sql): kind a Android (FCM), i iPhone
 -- (APNs). at is when it was last registered; ones not renewed in 60 days go.
+-- hide (migrate-5.sql): the members this phone has hidden in the group, as a JSON list, or NULL.
 CREATE TABLE IF NOT EXISTS devices (
   token TEXT NOT NULL,
   group_id TEXT NOT NULL,
   member_id TEXT NOT NULL,
   kind TEXT NOT NULL,
   at INTEGER NOT NULL,
+  hide TEXT,
   PRIMARY KEY (token, group_id)
 );
 CREATE INDEX IF NOT EXISTS devices_group ON devices (group_id);
