@@ -116,20 +116,38 @@ test('the copy talks to the app only in ways the app answers', async () => {
   const { messages, pageParts, SENDS, HEARS } = await load();
   const { sent, heard } = messages(pageParts(read(made(), 'index.html')).scripts[0]);
   const shell = read(ROOT, 'ios/Shell/Shell.swift'), swift = shell + read(ROOT, 'ios/App/App.swift');
-  assert.deepEqual(sent, ['askNotifications', 'calendar', 'haptic', 'hello', 'notify', 'openSettings', 'pushOff', 'pushToken', 'share', 'unsent']);
+  assert.deepEqual(sent, ['askNotifications', 'calendar', 'copy', 'haptic', 'hello', 'notify', 'openSettings', 'pushOff', 'pushToken', 'share', 'unsent']);
   assert.deepEqual(sent, [...SENDS].sort());
   for (const type of sent) assert.ok(swift.includes(`case "${type}":`), `the app has no answer for ${type}`);
-  assert.deepEqual(heard, ['info', 'notifications', 'pushToken', 'wake']);
+  assert.deepEqual(heard, ['info', 'noMail', 'notifications', 'pushToken', 'wake']);
   assert.deepEqual(heard, [...HEARS].sort());
   for (const type of heard) assert.ok(swift.includes(`"type": "${type}"`), `the app never sends ${type}`);
   // And the app answers nothing the page does not send.
   const handled = [...swift.matchAll(/case ((?:"\w+"(?:, )?)+):/g)].flatMap(m => m[1].match(/\w+/g)).sort();
   assert.deepEqual(handled, sent);
   // What the app tells the page is what the page reads: the version, whether notifications
-  // are allowed, and whether it can take pushes.
+  // are allowed, that it takes pushes, and whether iOS refused it an address.
   const told = [...new Set([...shell.matchAll(/^\s+"(\w+)": /gm)].map(m => m[1]))].filter(k => !['html', 'png'].includes(k)).sort();
-  assert.deepEqual(told, ['notifications', 'push', 'type', 'version']);
+  assert.deepEqual(told, ['notifications', 'push', 'pushFailed', 'type', 'version']);
   assert.match(read(WEB, 'index.html'), /m\.push === 'a' \|\| m\.push === 'i'/);
+  assert.match(read(WEB, 'index.html'), /shellRefused = m\.pushFailed === true/);
+  // The iPhone app always says it takes pushes: a refused address is said apart, so the
+  // New plans card stays on the page and says it can't be turned on right now.
+  assert.match(shell, /static let push = "i"/);
+  assert.doesNotMatch(shell, /if pushFailed \{ return false \}/);
+  // An email link no mail app takes is told to the page, which shows the address to copy, on both.
+  assert.match(shell, /guard !opened, url\.scheme == "mailto"[^\n]*\n\s*self\.send\(\["type": "noMail"\]\)/);
+  assert.doesNotMatch(shell, /UIAlertController/);
+  const android = read(ROOT, 'app/src/main/java/com/matisseduffield/muster/MainActivity.kt');
+  assert.match(android, /if \(!opened && request\.url\.scheme == "mailto"\) send\(JSONObject\(\)\.put\("type", "noMail"\)\)/);
+  assert.match(android, /"copy" ->/);
+  assert.match(shell, /case "copy":\s*\n[^\n]*UIPasteboard\.general\.string = text/);
+  // The share sheet's subject is given the public way (UIActivityItemSource), never by a
+  // private key that a later iOS could drop.
+  assert.doesNotMatch(swift, /setValue\(|forKey: "subject"/);
+  assert.match(shell, /final class ShareText: NSObject, UIActivityItemSource/);
+  assert.match(shell, /subjectForActivityType activityType: UIActivity\.ActivityType\?\) -> String \{ subject \}/);
+  assert.match(shell, /activityItems: \[item\]/);
   assert.doesNotMatch(swift, /checkUpdate|installUpdate|"updates"|"platform"|androidplatform/);
   // Nor does it keep hooks for things it has none of: page dialogs, new windows, other apps' extras.
   assert.doesNotMatch(swift, /WKUIDelegate|uiDelegate|runJavaScript|createWebViewWith|UniformTypeIdentifiers|UTType|manifest|wasm|"blob"|onRestart|onReady|var info\b|var scripts\b|var answer\b|MediaPlayback/);
@@ -268,4 +286,44 @@ test('the copy has none of the website\'s plumbing, and the sources still have a
   // In the iPhone copy a place opens Apple Maps; the website and the Android app open their own.
   assert.match(page, /^  const MAPS = 'maps:\/\/\?q=';$/m);
   assert.match(source, /<link rel="manifest" href="manifest\.json">/);
+});
+
+test('New plans is on the group page wherever the app takes pushes, and no shipped words speak of holding it back', async () => {
+  const { check, FORBIDDEN } = await load();
+  const source = read(WEB, 'index.html'), lib = read(WEB, 'lib.js'), copy = read(made(), 'index.html');
+  // The card is drawn from the app's word (plansCard), never only when the server can send (pushKind).
+  assert.match(source, /card = plansCard\(\)/);
+  assert.match(source, /\$\{card \? `<section class="card remind" aria-labelledby="np-t">/);
+  assert.match(copy, /Can't be turned on right now\./);
+  assert.doesNotMatch(source, /\$\{pushKind\(\) \? `<section/);
+  // The question about notifications is still asked only once New plans can be turned on.
+  assert.match(source, /if \(\/\* ios:cut \*\/shell && \/\* ios:end \*\/pushKind\(\) && !ls\.get\('muster\.asked', false\)\)/);
+  // No words about holding a feature back, in the website's and the Android app's files either.
+  const held = FORBIDDEN.find(([, why]) => /held back/.test(why))[0];
+  for (const text of [source, lib]) assert.doesNotMatch(text, held);
+  // And the check turns such words away.
+  const bad = path.join(path.dirname(made()), 'bad-words');
+  fs.cpSync(made(), bad, { recursive: true });
+  fs.appendFileSync(path.join(bad, 'lib.js'), '\n// the offer is hidden until the server can send\n');
+  assert.match(check(bad).join('\n'), /offer is hidden/);
+});
+
+test('hide, report and the agreement are in every copy of the page', () => {
+  const copy = read(made(), 'index.html'), source = read(WEB, 'index.html');
+  for (const page of [copy, source]) {
+    for (const name of ['personSheet', 'hiddenSheet', 'reportSheet', 'planReportSheet', 'noMailSheet', 'agreeSheet', 'agreeFirst']) assert.match(page, new RegExp(`\\b${name}\\b`), name);
+    // Each asks before it acts: hiding and reporting have a step of their own, removing two taps.
+    assert.match(page, /data-act="hideask">Hide this person</);
+    assert.match(page, /data-act="reportask">Report this person</);
+    assert.match(page, /data-act="reportplan">Report this plan</);
+    assert.match(page, /'Tap again to remove' : 'Remove from group'/);
+    assert.match(page, /Report this group/);
+    // The agreement links the terms and the privacy policy the About page links.
+    assert.match(page, /<a class="link" href="https:\/\/teloone\.au\/apps\/muster\/terms\/" rel="noreferrer">Terms of use<\/a>/);
+    assert.match(page, /<a class="link" href="https:\/\/teloone\.au\/apps\/muster\/privacy\/" rel="noreferrer">Privacy policy<\/a>/);
+    // Hidden people are kept on the phone only.
+    assert.match(page, /ls\.set\('muster\.hidden', all\)/);
+  }
+  // Someone already in a group is never asked.
+  assert.match(source, /if \(saved\.length && !ls\.get\('muster\.agreed', false\)\) ls\.set\('muster\.agreed', true\);/);
 });

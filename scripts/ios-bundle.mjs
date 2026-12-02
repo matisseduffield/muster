@@ -81,6 +81,7 @@ export const FORBIDDEN = [
   [/\bCI\b/, 'a comment about the build'],
   [/\beval\(|\bFunction\(|importScripts|document\.write|createElement\(\s*['"`]script|\bimport\(|set(Timeout|Interval)\(\s*['"`]|Worker\(|WebAssembly|XMLHttpRequest|WebSocket|EventSource|sendBeacon|<iframe|javascript:/i, 'code made or loaded at run time, or another way out to the network'],
   [/sessionStorage|\bprompt\(|\bconfirm\(|\balert\(/, 'something the page has no use for'],
+  [/offer(ed)? is hidden|hidden until|\bnot offered\b|isn't offered|(switch|turn)(ed|es|s)? (it |them )?on later|feature ?flags?|remote ?config|kill ?switch|\bgated?\b|\bgating\b|\bdormant\b|\bunlock(ed|s)?\b/i, 'words for a feature held back, or switched on from elsewhere'],
 ];
 
 // Every address the copy may name: Muster's own server (group data, and the
@@ -95,8 +96,8 @@ const NAMESPACES = [];
 
 // What the copy sends the app, and what it hears from it. The check wants exactly
 // these, and tests/ios-bundle.test.js holds the Swift to the same lists.
-export const SENDS = ['askNotifications', 'calendar', 'haptic', 'hello', 'notify', 'openSettings', 'pushOff', 'pushToken', 'share', 'unsent'];
-export const HEARS = ['info', 'notifications', 'pushToken', 'wake'];
+export const SENDS = ['askNotifications', 'calendar', 'copy', 'haptic', 'hello', 'notify', 'openSettings', 'pushOff', 'pushToken', 'share', 'unsent'];
+export const HEARS = ['info', 'noMail', 'notifications', 'pushToken', 'wake'];
 
 const TEXT = new Set(['.html', '.js', '.css', '.json', '.txt', '.svg', '.mjs']);
 const isText = file => TEXT.has(path.extname(file).toLowerCase());
