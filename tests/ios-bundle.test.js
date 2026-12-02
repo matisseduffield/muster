@@ -321,8 +321,11 @@ test('hide, report and the agreement are in every copy of the page', () => {
     // The agreement links the terms and the privacy policy the About page links.
     assert.match(page, /<a class="link" href="https:\/\/teloone\.au\/apps\/muster\/terms\/" rel="noreferrer">Terms of use<\/a>/);
     assert.match(page, /<a class="link" href="https:\/\/teloone\.au\/apps\/muster\/privacy\/" rel="noreferrer">Privacy policy<\/a>/);
-    // Hidden people are kept on the phone only.
+    // Hidden people are kept on the phone, and go with its address so their plans never notify it.
     assert.match(page, /ls\.set\('muster\.hidden', all\)/);
+    assert.match(page, /hide: hiddenIn\(g\.id\) \}\)\);/);
+    // The agreement says exactly who can remove what.
+    assert.match(page, /Only whoever made a plan can delete it; we can remove groups and people who break these rules\./);
   }
   // Someone already in a group is never asked.
   assert.match(source, /if \(saved\.length && !ls\.get\('muster\.agreed', false\)\) ls\.set\('muster\.agreed', true\);/);

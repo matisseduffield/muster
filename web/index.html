@@ -513,7 +513,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     schedule();
   }
 
-  // People hidden in a group, on this phone only: { <group id>: [member ids] }.
+  // People hidden in a group, on this phone: { <group id>: [member ids] }. With New plans on,
+  // the list also goes with this phone's address to that group, so their plans never notify it.
   function hiddenIn(id) { const h = ls.get('muster.hidden', {}); return h && typeof h === 'object' && Array.isArray(h[id]) ? h[id] : []; }
   function setHidden(id, list) {
     const h = ls.get('muster.hidden', {}), all = h && typeof h === 'object' && !Array.isArray(h) ? h : {};
@@ -615,7 +616,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     const on = plansOn(), rec = ls.get('muster.push', null), now = Date.now();
     if (on && !(pushTok && pushTok.live) && !tokenAsked) { tokenAsked = true; tell({ type: 'pushToken' }); }
     if (!on && !rec) return;
-    const groups = saved.filter(g => !noGroup.has(g.id)).map(g => ({ id: g.id, me: g.me, ready: L.deviceReady(ls.get('muster.g.' + g.id, null), g.me) }));
+    const groups = saved.filter(g => !noGroup.has(g.id)).map(g => ({ id: g.id, me: g.me, ready: L.deviceReady(ls.get('muster.g.' + g.id, null), g.me), hide: hiddenIn(g.id) }));
     const r = L.deviceOps(rec, groups, on, pushTok && pushTok.kind === kind ? pushTok : null, now);
     keepSent(r.rec);
     for (const { g, op } of r.ops) if (!(later.get(g) > now)) tellGroup(g, op);
@@ -1276,7 +1277,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   // Before the first group started or joined on this phone.
   function agreeSheet() {
     return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">Before you start</h2>
-      <ul class="rules"><li>Everyone in a group sees each other's names, evenings and plans.</li><li>No offensive or abusive names or plans.</li><li>Groups, plans and people can be reported and removed.</li></ul>
+      <ul class="rules"><li>Everyone in a group sees each other's names, evenings and plans.</li><li>No offensive or abusive names or plans.</li><li>Groups, plans and people can be reported. Only whoever made a plan can delete it; we can remove groups and people who break these rules.</li></ul>
       <div class="docs"><a class="link" href="https://teloone.au/apps/muster/terms/" rel="noreferrer">Terms of use</a><a class="link" href="https://teloone.au/apps/muster/privacy/" rel="noreferrer">Privacy policy</a></div>
       <button class="cta" data-act="agree">I agree</button>`;
   }
