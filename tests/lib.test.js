@@ -172,6 +172,20 @@ test('a week\'s plans: still to come, soonest first', () => {
   assert.deepEqual(L.plansIn(group([]), w, at(2026, 12, 2)), []);
 });
 
+test('coming up: the first plans after a week, soonest first', () => {
+  const s = group(['a'], {}, [
+    { id: 'p1', day: '2026-12-06', mins: 840, at: 1 },   // this week
+    { id: 'p2', day: '2027-01-15', mins: 1140, at: 2 },
+    { id: 'p3', day: '2026-12-08', mins: 1140, at: 3 },
+    { id: 'p4', day: '2026-12-08', mins: 1080, at: 4 },
+    { id: 'p5', day: '2026-12-20', mins: 1140, at: 5 },
+  ]);
+  assert.deepEqual(L.plansAfter(s, '2026-11-30').map(p => p.id), ['p4', 'p3', 'p5']);
+  assert.deepEqual(L.plansAfter(s, '2026-11-30', 9).map(p => p.id), ['p4', 'p3', 'p5', 'p2']);
+  assert.deepEqual(L.plansAfter(s, '2026-12-14').map(p => p.id), ['p2']);
+  assert.deepEqual(L.plansAfter(group([]), '2026-11-30'), []);
+});
+
 test('replies, in the group\'s order', () => {
   const s = group(['a', 'b', 'c', 'd']);
   const r = L.replies(s, { rsvp: { c: 'in', a: 'in', b: 'out', z: 'in' } });
