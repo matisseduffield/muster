@@ -222,13 +222,13 @@ a { color: inherit; }
 .wk-pill .arr::after { content: ""; position: absolute; inset: -4px; }
 .wk-pill .arr.off { background: none; color: var(--line); }
 .wk-pill .lbl { min-width: 112px; padding: 0 4px; text-align: center; font-size: 1.125rem; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
-.best { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 14px 0 18px; }
+.best { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 8px 0 12px; }
 .best b { max-width: 100%; font-size: 3.375rem; font-weight: 600; line-height: 1; letter-spacing: -.03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .best b.words { font-size: 2.5rem; line-height: 1.1; letter-spacing: -.025em; }
 .best span { font-size: 1.1875rem; font-weight: 600; color: var(--free); }
 .best span.quiet { font-weight: 500; color: var(--muted); }
 .card { border-radius: 22px; background: var(--card); }
-.weekcard { padding: 18px 16px 20px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.weekcard { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
 .cap { margin: 0; padding: 0; border: 0; background: none; line-height: normal; font-size: .8125rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 button.cap { position: relative; display: block; }
 button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
@@ -252,18 +252,20 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 .chip { max-width: 100%; height: 34px; padding: 0 13px; border-radius: 17px; background: var(--raised); display: flex; align-items: center; font-size: .9375rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rule { align-self: stretch; height: 1px; background: var(--line); margin: 6px 0 4px; }
-/* A plan as a ticket: a stub with the date, a torn line, then what and when. */
-.ticket { position: relative; flex: none; width: 100%; padding: 0; border: 0; border-radius: 22px; background: var(--card); display: flex; align-items: stretch; text-align: left; color: var(--ink); }
-.stub { width: 76px; padding: 14px 0; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: var(--accent); }
-.stub small { font-size: .75rem; font-weight: 600; letter-spacing: .06em; }
-.stub b { font-size: 1.875rem; font-weight: 600; line-height: 2rem; color: var(--ink); }
-.tear { width: 0; flex: none; margin: 12px 0; border-left: 2px dashed var(--bg); }
-.notch { position: absolute; left: 67px; width: 20px; height: 20px; border-radius: 10px; background: var(--bg); }
-.notch.t { top: -10px; } .notch.b { bottom: -10px; }
-.tk { flex: 1; min-width: 0; padding: 14px 16px 14px 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-.tk-t { max-width: 100%; font-size: 1.1875rem; font-weight: 600; line-height: 1.5rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.tk-s { font-size: .875rem; color: var(--muted); }
-.tag { margin-top: 7px; height: 28px; padding: 0 12px; border-radius: 14px; display: flex; align-items: center; font-size: .875rem; font-weight: 600; }
+/* A plan as a ticket: a stub with the day and date, a torn line, then what and when.
+   Kept short, so several plans fit on home under the week. */
+.ticket { position: relative; flex: none; width: 100%; padding: 0; border: 0; border-radius: 18px; background: var(--card); display: flex; align-items: stretch; text-align: left; color: var(--ink); }
+.ticket + .ticket { margin-top: -4px; }
+.stub { width: 62px; padding: 10px 0; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--accent); }
+.stub small { font-size: .6875rem; font-weight: 600; line-height: 1rem; letter-spacing: .06em; }
+.stub b { font-size: 1.5rem; font-weight: 600; line-height: 1.75rem; color: var(--ink); }
+.tear { width: 0; flex: none; margin: 10px 0; border-left: 2px dashed var(--bg); }
+.notch { position: absolute; left: 55px; width: 16px; height: 16px; border-radius: 8px; background: var(--bg); }
+.notch.t { top: -8px; } .notch.b { bottom: -8px; }
+.tk { flex: 1; min-width: 0; padding: 10px 14px 10px 16px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; }
+.tk-t { max-width: 100%; font-size: 1.0625rem; font-weight: 600; line-height: 1.375rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.tk-s { max-width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; font-size: .875rem; line-height: 1.25rem; color: var(--muted); }
+.tag { height: 20px; padding: 0 8px; border-radius: 10px; display: flex; align-items: center; font-size: .75rem; font-weight: 600; }
 .tag.in { background: rgba(79, 209, 140, .14); color: var(--free); }
 .tag.maybe { background: rgba(242, 184, 75, .14); color: var(--maybe); }
 
@@ -1163,9 +1165,9 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     const d = L.parse(p.day), r = L.replies(s, p), mine = (p.rsvp || {})[G.me];
     const tag = mine === 'in' ? `<span class="tag in">You're going</span>` : mine === 'maybe' ? `<span class="tag maybe">Maybe</span>` : '';
     return `<button class="ticket" data-act="plan" data-p="${p.id}" aria-label="${esc(p.text)}, ${L.planWhen(p)}, ${r.in.length} going${mine === 'in' ? ". You're going" : mine === 'maybe' ? '. You said maybe' : ''}">
-      <span class="stub" aria-hidden="true"><small>${L.SHORT[L.dayOf(p.day)].toUpperCase()}</small><b>${d.getDate()}</b><small>${L.MON[d.getMonth()].toUpperCase()}</small></span>
+      <span class="stub" aria-hidden="true"><small>${L.SHORT[L.dayOf(p.day)].toUpperCase()}</small><b>${d.getDate()}</b></span>
       <span class="tear" aria-hidden="true"></span><span class="notch t" aria-hidden="true"></span><span class="notch b" aria-hidden="true"></span>
-      <span class="tk" aria-hidden="true"><span class="tk-t">${esc(p.text)}</span><span class="tk-s">${L.clock(p.mins)}, ${r.in.length} going</span>${tag}</span></button>`;
+      <span class="tk" aria-hidden="true"><span class="tk-t">${esc(p.text)}</span><span class="tk-s"><span>${L.clock(p.mins)}, ${r.in.length} going</span>${tag}</span></span></button>`;
   }
 
   function board() {
