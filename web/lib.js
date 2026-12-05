@@ -123,6 +123,12 @@
     const end = addDays(w, 6), t = today(now);
     return sortPlans((state.plans2 || []).filter(p => p.day >= w && p.day <= end && p.day >= t));
   }
+  // The first few plans after a week, soonest first: home's "Coming up", so a plan in a
+  // later week is seen without going to that week.
+  function plansAfter(state, w, n = 3) {
+    const end = addDays(w, 6);
+    return sortPlans((state.plans2 || []).filter(p => p.day > end)).slice(0, n);
+  }
   const sortPlans = list => [...list].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.mins - b.mins || (a.at || 0) - (b.at || 0)));
   // Everyone's answer to a plan: in, maybe, out, each in the group's order.
   function replies(state, p) {
@@ -325,5 +331,5 @@
     return state;
   }
 
-  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, sortPlans, replies, planTimes, pushKind, plansCard, withoutHidden, serverPush, groupTag, deviceReady, deviceOps, deviceDone, askNotices, /* ios:cut */planIcs, weeks, watchList, /* ios:end */liftBy, applyOp };
+  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, plansAfter, sortPlans, replies, planTimes, pushKind, plansCard, withoutHidden, serverPush, groupTag, deviceReady, deviceOps, deviceDone, askNotices, /* ios:cut */planIcs, weeks, watchList, /* ios:end */liftBy, applyOp };
 });
