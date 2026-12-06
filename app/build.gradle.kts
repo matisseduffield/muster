@@ -71,9 +71,9 @@ android {
         }
     }
 
-    // Two distribution channels: "github" self-updates from the public releases
-    // repo; "play" ships without the self-updater (Play policy forbids apps
-    // updating themselves) and updates through the store instead.
+    // Two distribution channels: "play" uses Google Play's own update prompt;
+    // "github" (the APK on the releases page) only checks the public releases
+    // repo for a newer version and sends people to Google Play for it.
     flavorDimensions += "dist"
     productFlavors {
         create("github") {
@@ -109,4 +109,6 @@ dependencies {
     // permission request's result; a current one is used instead.
     implementation(libs.androidx.fragment)
     testImplementation(libs.junit)
+    // Play builds: Google Play's own update prompt.
+    "playImplementation"(libs.play.app.update)
 }
