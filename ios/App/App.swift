@@ -46,6 +46,7 @@ enum App {
                     title: msg["title"] as? String ?? "",
                     start: Date(timeIntervalSince1970: start / 1000),
                     end: Date(timeIntervalSince1970: end / 1000),
+                    place: msg["place"] as? String ?? "",
                     notes: msg["notes"] as? String ?? "",
                     from: shell
                 )

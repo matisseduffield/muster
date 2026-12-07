@@ -280,6 +280,7 @@ class MainActivity : ComponentActivity() {
                 startActivity(
                     Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
                         .putExtra(CalendarContract.Events.TITLE, msg.optString("title"))
+                        .putExtra(CalendarContract.Events.EVENT_LOCATION, msg.optString("place"))
                         .putExtra(CalendarContract.Events.DESCRIPTION, msg.optString("notes"))
                         .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, msg.optLong("start"))
                         .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, msg.optLong("end")),
