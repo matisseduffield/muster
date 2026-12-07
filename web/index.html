@@ -737,9 +737,12 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       if (probe) probed.add(g.id);
       const etag = g.state && g.state.eves ? L.groupTag(g.state.group.version, ls.get('muster.server', null), probe) : null;
       const tag = etag ? { 'If-None-Match': etag } : {};
-      const res = sending.length
-        ? await fetch(`${API}/api/g/${g.id}/ops`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: sending }) })
-        : await fetch(`${API}/api/g/${g.id}`, { cache: 'no-store', headers: tag });
+      // A request that hangs (a weak signal) is given up, as the push address's are,
+      // so the group shows Offline and tries again rather than waiting on it.
+      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), TELL_WAIT);
+      const res = await (sending.length
+        ? fetch(`${API}/api/g/${g.id}/ops`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: sending }), signal: stop.signal })
+        : fetch(`${API}/api/g/${g.id}`, { cache: 'no-store', headers: tag, signal: stop.signal })).finally(() => clearTimeout(timer));
       if (leaving.has(g.id)) { busy = false; return; }
       if (res.status === 304) {
         ok = true;
@@ -893,7 +896,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     if (onAsk) { const a = onAsk; onAsk = null; return finish(a.ask); }
     // Back closes the sheet or page on top first.
     const want = st().sheet || 0;
-    if (ui.stack.length > want) { ui.stack.length = want; ui.confirm = null; renderSheet(); return; }
+    if (ui.stack.length > want) { keepEves(ui.stack.slice(want)); ui.stack.length = want; ui.confirm = null; renderSheet(); return; }
     if (location.pathname === path && String(st().step || '') === shown) return;
     path = location.pathname; route();
   });
@@ -1027,7 +1030,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       return { back: !!st().fd || saved.length > 0, dash: 0,
         body: `<div class="kicked"><span class="kick">You're invited to</span><h1 class="inv">${esc(s.group.name)}</h1></div>
           <form id="sf" data-form="join" autocomplete="off" style="width:100%">${field('me', 'Your name', ls.get('muster.name', ''), 24, ' placeholder="Your name" enterkeyhint="done"')}</form>${n >= FULL ? '<p class="soft" role="status">This group is full.</p>' : ui.dup ? `<p class="soft" role="status">${esc(ui.dupName)} is already in this group.</p>` : ''}`,
-        foot: `<button class="cta" form="sf">${ui.dup ? 'Join anyway' : 'Join'}</button>${n ? `<button class="under" data-act="claim">I'm already in this group</button>` : '<span class="under-sp"></span>'}` };
+        foot: `<button class="cta" form="sf"${n >= FULL ? ' disabled' : ''}>${ui.dup ? 'Join anyway' : 'Join'}</button>${n ? `<button class="under" data-act="claim">I'm already in this group</button>` : '<span class="under-sp"></span>'}` };
     }
     if (k === 'loading') return { back, dash: 0, body: `<p class="lead" role="status">Finding the group</p>`, foot: '<span class="under-sp"></span>' };
     if (k === 'failed') return { back: true, dash: 0,
@@ -1161,7 +1164,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     if (sum.kind === 'best') return `<p class="best"><b>${sum.d === ti ? 'Tonight' : L.DAYS[sum.d]}</b><span>${upper(L.freeSay(sum.f, sum.n))}</span></p>`;
     const [big, small] = sum.kind === 'alone' ? ['Just you', 'Nobody else has joined yet']
       : sum.kind === 'none' ? ['No answers yet', '']
-      : sum.kind === 'nobody' ? ['No free night yet', `${sum.said} of ${sum.n} have answered`]
+      : sum.kind === 'nobody' ? ['No free night yet', `${sum.said} of ${sum.n} ${sum.said === 1 ? 'has' : 'have'} answered`]
       : ['This week is over', ''];
     return `<p class="best"><b class="words">${big}</b>${small ? `<span class="quiet">${small}</span>` : ''}</p>`;
   }
@@ -1437,7 +1440,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
           ${card === 'ready' ? '' : `<p class="unable" role="status">Can't be turned on right now.</p>`}</section>` : ''}`}
       </div>
       <div class="dock flat ends" style="display:flex;flex-direction:column;gap:6px">
-        <div class="pair"><button class="btn${ui.confirm === 'leave' ? ' armed' : ''}" data-act="leave">${ui.confirm === 'leave' ? 'Tap again to leave' : 'Leave group'}</button><button class="btn${ui.confirm === 'wipe' ? ' armed' : ''}" data-act="wipe">${ui.confirm === 'wipe' ? 'Tap again to delete' : 'Delete group'}</button></div>
+        <div class="pair"><button class="btn${ui.confirm === 'leave' ? ' armed' : ''}" data-act="leave">${ui.confirm === 'leave' ? 'Tap again to leave' : 'Leave group'}</button><button class="btn${ui.confirm === 'wipe' ? ' armed' : ''}" data-act="wipe">${ui.confirm === 'wipe' ? 'Delete for everyone?' : 'Delete group'}</button></div>
         <a class="link report" href="${esc(mailto('Report a Muster group', `${SITE}/g/${G.id}\n\nWhat's wrong: `))}">Report this group</a>
       </div>
     </div>`;
@@ -1549,6 +1552,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   function closeSheet() {
     if (!ui.stack.length) return;
     const sh = ui.stack.pop(); ui.confirm = null;
+    keepEves([sh]);
     renderSheet();
     if ((st().sheet || 0) > ui.stack.length) history.back();
     if (!ui.stack.length && sh.from) refocus(app, sh.from);
@@ -1595,7 +1599,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
 
   // A new plan starts on the evening tapped on home, or the best night, at 7 pm.
   function startPlan(d) {
-    const now = new Date(), w = ui.week, sum = L.summary(G.state, w, now);
+    const now = new Date(), w = ui.week, sum = L.summary(visible(), w, now);
     let day = d != null && d !== '' ? +d : sum.kind === 'best' ? sum.d : -1;
     if (day < 0 || L.isGone(w, day, now)) day = Math.max(0, Math.min(6, L.todayIn(w, now)));
     openSheet({ kind: 'new', w, d: day, mins: 1140, start: 1140, text: '', place: '', note: '' });
@@ -1626,6 +1630,11 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     if (ops.length) push(...ops);
   }
   const marksFor = w => [...L.eves(G.state, G.me, w)];
+  // Your evenings, left by Back or Escape rather than Done: what was tapped still goes.
+  // (Done goes further: the evenings left unmarked go as not free.)
+  function keepEves(list) {
+    for (const sh of list) if (sh.kind === 'evenings' && sh.dirty && G && G.me && L.member(G.state, G.me)) { sendWeek(sh); sh.dirty = false; }
+  }
 
   const acts = {
     back() { if (st().fd) history.back(); else go('/', true); },
@@ -1662,7 +1671,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       sh.w = w; sh.marks = marksFor(w); sh.dirty = false; renderSheet();
     },
     etap(d) { const sh = top(), i = +d.d; sh.marks[i] = sh.marks[i] === 'f' ? 'n' : 'f'; sh.dirty = true; buzz(); renderSheet(); },
-    evedone() { const sh = top(); sendWeek(sh); ui.week = sh.w; ui.sel = -1; closeSheet(); render(); },
+    evedone() { const sh = top(); sendWeek(sh); sh.dirty = false; ui.week = sh.w; ui.sel = -1; closeSheet(); render(); },
     newplan(d) { startPlan(d.d); },
     plan(d) { openSheet({ kind: 'plan', id: d.p }); },
     rsvp(d) {
@@ -1677,8 +1686,9 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     // The phone's own calendar sheet, with the plan's start, place and note.
     cal() {
       const p = planOf(top().id); if (!p) return;
-      const t = L.planTimes(p), notes = [p.place, p.note, `Planned with ${G.state.group.name} on Muster`].filter(Boolean).join('\n');
-      /* ios:cut */if (shell) /* ios:end */return tell({ type: 'calendar', title: p.text, start: t.start.getTime(), end: t.end.getTime(), notes });
+      const t = L.planTimes(p), notes = [p.note, `Planned with ${G.state.group.name} on Muster`].filter(Boolean).join('\n');
+      // The place goes in the calendar's own Location, so the entry shows it on a map.
+      /* ios:cut */if (shell) /* ios:end */return tell({ type: 'calendar', title: p.text, start: t.start.getTime(), end: t.end.getTime(), place: p.place || '', notes });
       /* ios:cut */
       // With no app to ask, on the website: a calendar file.
       const a = document.createElement('a');
@@ -1860,6 +1870,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       const el = app.querySelector('input[name=code]'); if (el) el.focus();
     },
     join(f) {
+      // A full group turns away anyone new, so nobody is added here either.
+      if (G.state.members.length >= FULL) return;
       const mine = clean(f.me.value, 24);
       if (!mine) return f.me.focus();
       ls.set('muster.name', mine);

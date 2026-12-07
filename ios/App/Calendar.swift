@@ -10,11 +10,12 @@ final class CalendarSheet: NSObject, EKEventEditViewDelegate {
     private let store = EKEventStore()
 
     @MainActor
-    func add(title: String, start: Date, end: Date, notes: String, from host: UIViewController) {
+    func add(title: String, start: Date, end: Date, place: String, notes: String, from host: UIViewController) {
         let event = EKEvent(eventStore: store)
         event.title = title
         event.startDate = start
         event.endDate = end
+        if !place.isEmpty { event.location = place }
         event.notes = notes
         let sheet = EKEventEditViewController()
         sheet.eventStore = store
