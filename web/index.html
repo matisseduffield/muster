@@ -1620,10 +1620,13 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     const sh = top(), el = e.target;
     if (sh && sh.kind === 'new' && el.form && el.form.dataset.form === 'plan') sh[el.name] = el.value;
   });
-  function sendWeek(sh) {
+  // all: Done, where evenings left unmarked go as not free. Without it (left by Back
+  // or Escape) only the evenings tapped go, and the rest stay unanswered.
+  function sendWeek(sh, all = true) {
     const now = new Date(), had = L.eves(G.state, G.me, sh.w), ops = [];
     sh.marks.forEach((v, d) => {
       if (L.isGone(sh.w, d, now)) return;
+      if (!all && v === '-') return;
       const want = v === 'f' ? 'f' : 'n';
       if (had[d] !== want) ops.push({ t: 'eve', m: G.me, w: sh.w, d, v: want });
     });
@@ -1633,7 +1636,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   // Your evenings, left by Back or Escape rather than Done: what was tapped still goes.
   // (Done goes further: the evenings left unmarked go as not free.)
   function keepEves(list) {
-    for (const sh of list) if (sh.kind === 'evenings' && sh.dirty && G && G.me && L.member(G.state, G.me)) { sendWeek(sh); sh.dirty = false; }
+    for (const sh of list) if (sh.kind === 'evenings' && sh.dirty && G && G.me && L.member(G.state, G.me)) { sendWeek(sh, false); sh.dirty = false; }
   }
 
   const acts = {
