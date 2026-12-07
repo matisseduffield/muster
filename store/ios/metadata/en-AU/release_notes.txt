@@ -1,3 +1,4 @@
 What's new:
-- More of your plans fit on the group page at once
-- Coming up: the next few plans in later weeks now show under this week's, so nothing weeks away is missed. Tap one to open it
+- Add to calendar now puts the plan's place in the calendar's location, so it shows on a map
+- Evenings you tap are kept even if you go back without pressing Done
+- Smaller fixes: clearer wording when deleting a group, steadier syncing on a weak signal, and a few other touches
