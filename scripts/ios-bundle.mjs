@@ -97,7 +97,7 @@ const NAMESPACES = [];
 
 // What the copy sends the app, and what it hears from it. The check wants exactly
 // these, and tests/ios-bundle.test.js holds the Swift to the same lists.
-export const SENDS = ['askNotifications', 'calendar', 'copy', 'haptic', 'hello', 'notify', 'openSettings', 'pushOff', 'pushToken', 'share', 'unsent'];
+export const SENDS = ['askNotifications', 'calendar', 'copy', 'haptic', 'hello', 'notify', 'openSettings', 'pushOff', 'pushToken', 'review', 'share', 'unsent'];
 export const HEARS = ['info', 'noMail', 'notifications', 'pushToken', 'wake'];
 
 const TEXT = new Set(['.html', '.js', '.css', '.json', '.txt', '.svg', '.mjs']);

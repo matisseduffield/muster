@@ -707,6 +707,35 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     openSheet({ kind: 'ask' });
   }
 
+  // A store review is asked for once Muster is in real use: answers given on four
+  // different days, the first a week or more ago, in a group with someone else in it.
+  // It comes a few seconds after the last tap, never while a sheet is open, and at
+  // most once in four months (the app keeps to that too; the stores add their own
+  // limits). It is the store's own sheet, with nothing offered for a review.
+  const REVIEW_DAY = 864e5;
+  let reviewLater = 0;
+  function used() {
+    /* ios:cut */
+    if (!shell) return;
+    /* ios:end */
+    const r = ls.get('muster.review', {}), day = new Date().toDateString();
+    if (!r.first) r.first = Date.now();
+    const days = Array.isArray(r.days) ? r.days : [];
+    if (!days.includes(day)) r.days = [...days, day].slice(-8);
+    ls.set('muster.review', r);
+    clearTimeout(reviewLater);
+    reviewLater = setTimeout(maybeReview, 4000);
+  }
+  function maybeReview() {
+    const r = ls.get('muster.review', {}), now = Date.now();
+    if (!r.first || !Array.isArray(r.days) || r.days.length < 4 || now - r.first < 7 * REVIEW_DAY) return;
+    if (r.asked && now - r.asked < 120 * REVIEW_DAY) return;
+    if (document.hidden || view !== 'board' || ui.stack.length || !G || !G.state || G.offline || G.state.members.length < 2) return;
+    r.asked = now;
+    ls.set('muster.review', r);
+    tell({ type: 'review' });
+  }
+
   // Changes go a slice at a time, so a long list made offline never asks too much of one request.
   const SLICE = 40;
   // The app gives the page a little longer to send when it goes out of sight.
@@ -793,6 +822,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     persist(G);
     owe();
     sync();
+    if (ops.some(op => (op.t === 'eve' || op.t === 'rsvp') && op.m === G.me)) used();
   }
 
   setInterval(() => { if (!document.hidden && G) sync(); }, 20000);

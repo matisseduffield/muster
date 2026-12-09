@@ -111,4 +111,6 @@ dependencies {
     testImplementation(libs.junit)
     // Play builds: asks Google Play whether a newer version is out (the prompt then opens the Play page).
     "playImplementation"(libs.play.app.update)
+    // Google Play's own review sheet, asked for by the page once Muster is in real use (StoreReview.kt).
+    implementation(libs.play.review)
 }
