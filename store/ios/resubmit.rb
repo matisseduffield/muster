@@ -52,6 +52,17 @@ if step == 'look'
   exit 0
 end
 
+# STEP=cancel takes a submission that is waiting for review back out of the queue,
+# so its build, words and screenshots can be changed. Nothing else is touched.
+if step == 'cancel'
+  waiting = (subs['data'] || []).find { |s| s.dig('attributes', 'state') == 'WAITING_FOR_REVIEW' }
+  abort 'No submission is waiting for review.' unless waiting
+  api.patch("v1/reviewSubmissions/#{waiting['id']}", { data: { type: 'reviewSubmissions', id: waiting['id'], attributes: { canceled: true } } })
+  after = api.get("v1/reviewSubmissions/#{waiting['id']}").body
+  puts "Submission #{waiting['id']} is now #{after.dig('data', 'attributes', 'state')}."
+  exit 0
+end
+
 abort 'Give the build number.' if number.empty?
 build = app.get_builds(filter: { version: number }, sort: '-uploadedDate', limit: 5).first
 abort "No build #{number}." unless build
