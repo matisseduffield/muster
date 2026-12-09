@@ -116,7 +116,7 @@ test('the copy talks to the app only in ways the app answers', async () => {
   const { messages, pageParts, SENDS, HEARS } = await load();
   const { sent, heard } = messages(pageParts(read(made(), 'index.html')).scripts[0]);
   const shell = read(ROOT, 'ios/Shell/Shell.swift'), swift = shell + read(ROOT, 'ios/App/App.swift');
-  assert.deepEqual(sent, ['askNotifications', 'calendar', 'copy', 'haptic', 'hello', 'notify', 'openSettings', 'pushOff', 'pushToken', 'share', 'unsent']);
+  assert.deepEqual(sent, ['askNotifications', 'calendar', 'copy', 'haptic', 'hello', 'notify', 'openSettings', 'pushOff', 'pushToken', 'review', 'share', 'unsent']);
   assert.deepEqual(sent, [...SENDS].sort());
   for (const type of sent) assert.ok(swift.includes(`case "${type}":`), `the app has no answer for ${type}`);
   assert.deepEqual(heard, ['info', 'noMail', 'notifications', 'pushToken', 'wake']);

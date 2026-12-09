@@ -304,6 +304,8 @@ class MainActivity : ComponentActivity() {
             "copy" -> msg.optString("text").takeIf { it.isNotEmpty() && it.length <= 200 }?.let { text ->
                 runCatching { getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Muster", text)) }
             }
+            // The page has seen real use: Google Play's own review sheet, if Play shows it.
+            "review" -> StoreReview.ask(this)
             "openSettings" -> runCatching {
                 startActivity(
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),

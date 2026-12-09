@@ -64,6 +64,10 @@ enum App {
                 // address reaches it; with New plans off the phone never has one.
                 Notices.allowed { allowed in if allowed { UIApplication.shared.registerForRemoteNotifications() } }
                 return true
+            case "review":
+                // The page has seen real use: the App Store's own review sheet, if iOS shows it.
+                if let shell { StoreReview.ask(from: shell) }
+                return true
             case "pushOff":
                 // New plans off: the phone lets go of its address. On again asks for a new one.
                 UIApplication.shared.unregisterForRemoteNotifications()
