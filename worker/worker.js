@@ -5,7 +5,7 @@
 //   POST /api/g/:id/code  the group's join code: { code, until }
 //   POST /api/g/:id/delete  delete the group for everyone, at once
 //   GET  /api/code/:code  the group a join code leads to: { id }
-//   GET  /app          the latest Android app (a redirect to the APK)
+//   GET  /app          the app's store page (App Store on an iPhone or iPad, else Google Play)
 //   GET  /, /g/:id, /j/:code, ...   the web app, served from the public muster-releases repo
 //   POST /api/oops        an error report from the app (see "Error reports" at the end)
 //   scheduled             the daily Cron Trigger: forget weekends long past
@@ -52,7 +52,10 @@
 // A live group always has a name, so a blank one marks a deleted group.
 const LIVE = "name <> ''";
 const WEB = 'https://raw.githubusercontent.com/matisseduffield/muster-releases/main/web/';
-const APK = 'https://raw.githubusercontent.com/matisseduffield/muster-releases/main/Muster.apk';
+// The app comes only from the stores; old links to /app go to its store page.
+const APP_STORE = 'https://apps.apple.com/app/id6833402685';
+const PLAY = 'https://play.google.com/store/apps/details?id=com.matisseduffield.muster';
+const storePage = request => (/iPhone|iPad|iPod/.test(request.headers?.get?.('User-Agent') || '') ? APP_STORE : PLAY);
 const ID = /^[A-Za-z0-9_-]{22}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SLOTS = /^[fmb-]{5}$/;
@@ -143,7 +146,7 @@ export default {
       if (code) return request.method === 'GET' ? await findCode(env, code[1], request) : fail(405, 'Not allowed');
       if (url.pathname === '/.well-known/apple-app-site-association') return json(APPLE_LINKS, 200, { 'Cache-Control': 'public, max-age=3600' });
       if (url.pathname === '/.well-known/assetlinks.json') return json(ANDROID_LINKS, 200, { 'Cache-Control': 'public, max-age=3600' });
-      if (url.pathname === '/app') return new Response(null, { status: 302, headers: { Location: APK, 'Cache-Control': 'no-store', ...PRIVATE } });
+      if (url.pathname === '/app') return new Response(null, { status: 302, headers: { Location: storePage(request), 'Cache-Control': 'no-store', ...PRIVATE } });
       if (request.method === 'GET') return await serveWeb(url.pathname, url.search);
       return fail(405, 'Not allowed');
     } catch (e) {
