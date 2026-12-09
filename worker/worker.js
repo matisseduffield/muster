@@ -7,6 +7,7 @@
 //   GET  /api/code/:code  the group a join code leads to: { id }
 //   GET  /app          the latest Android app (a redirect to the APK)
 //   GET  /, /g/:id, /j/:code, ...   the web app, served from the public muster-releases repo
+//   POST /api/oops        an error report from the app (see "Error reports" at the end)
 //   scheduled             the daily Cron Trigger: forget weekends long past
 //
 // There are no accounts: a group's 22-character random id is its link, and
@@ -127,6 +128,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
+      if (url.pathname === '/api/oops' && request.method === 'POST') return await oopsReport(request, env);
       const api = url.pathname.match(/^\/api\/g\/([^/]+)(\/ops|\/code|\/delete)?$/);
       if (api) {
         const id = api[1];
@@ -145,10 +147,17 @@ export default {
       if (request.method === 'GET') return await serveWeb(url.pathname, url.search);
       return fail(405, 'Not allowed');
     } catch (e) {
+      oopsServer(env, ctx, e, url.pathname);
       return fail(500, 'Something went wrong');
     }
   },
   async scheduled(event, env) {
+    await oopsTidy(env);
+    try { await nightly(env); } catch (e) { await oopsServer(env, null, e, 'nightly'); throw e; }
+  },
+};
+
+async function nightly(env) {
     const old = dateKey(Date.now() - KEEP_DAYS * DAY);
     // Push addresses and counts first and on their own (before removed people are
     // erased below), so a fault there never stops the rest of the clean-up.
@@ -178,8 +187,7 @@ export default {
       env.DB.prepare('DELETE FROM members WHERE removed = 1'),
       env.DB.prepare('DELETE FROM guesses WHERE since <= ?').bind(Date.now() - HOUR),
     ]);
-  },
-};
+}
 
 // Statements on the push tables, run apart from everything else: if they fail (say
 // the tables are not there yet), nothing else is lost. True when they were saved.
@@ -629,7 +637,7 @@ async function applyOps(env, id, request, ctx) {
   else if (hides.length) { try { await db.batch(hides); } catch (e) { /* before migrate-5.sql: nobody counts as hidden */ } }
   // Pushed after the answer, so a slow or failing push never holds up or fails the changes.
   if (fresh.length) {
-    const job = notify(env, id, fresh.slice(0, MAX_NEWS)).catch(e => console.error('push failed', e && e.message));
+    const job = notify(env, id, fresh.slice(0, MAX_NEWS)).catch(e => { console.error('push failed', e && e.message); return oopsServer(env, null, e, 'push'); });
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job);
   }
   const group = await readGroup(env, id, now);
@@ -680,10 +688,19 @@ let appleAuth = null; // { from, jwt, made }
 // One line per kind of failure in a send: the service, the HTTP status and the reason, never
 // an address, a name, a group or a plan. Seen with `wrangler tail`. A request that could not
 // connect or got no answer at all (no status) is a line of its own.
-function logFailures(service, failures) {
+// Each kind is also kept as an error report (see "Error reports"), written once the send is done.
+function logFailures(env, service, failures) {
   const seen = new Map();
   for (const f of failures) seen.set(f, (seen.get(f) || 0) + 1);
-  for (const [f, n] of seen) console.error(`push failed: ${service} ${f}${n > 1 ? ` (${n} times)` : ''}`);
+  for (const [f, n] of seen) {
+    console.error(`push failed: ${service} ${f}${n > 1 ? ` (${n} times)` : ''}`);
+    pushOops.push({ message: `push failed: ${service} ${f}`, place: 'push', platform: 'server' });
+  }
+}
+// Push failures waiting to be kept as error reports.
+const pushOops = [];
+async function keepPushOops(env) {
+  for (const r of pushOops.splice(0)) await oopsKeep(env, 'server', r);
 }
 // A reason as sent: letters, digits and a few signs, short.
 const reasonWord = s => (typeof s === 'string' && /^[A-Za-z0-9_.-]{1,60}$/.test(s) ? s : 'no reason given');
@@ -770,7 +787,7 @@ async function sendAndroid(env, sa, tokens) {
     // A 403 (SENDER_ID_MISMATCH: made for another Firebase project, most likely the wrong key
     // stored here) deletes nothing: that would wipe every Android address. It is logged.
   }));
-  logFailures('google', failures);
+  logFailures(env, 'google', failures);
   return dead;
 }
 
@@ -800,7 +817,7 @@ async function sendApple(env, sends) {
     if (res.status === 410 || (res.status === 400 && (reason === 'BadDeviceToken' || reason === 'DeviceTokenNotForTopic'))) dead.add(token);
     else if (res.status === 403 && (reason === 'ExpiredProviderToken' || reason === 'InvalidProviderToken')) appleAuth = null;
   }));
-  logFailures('apple', failures);
+  logFailures(env, 'apple', failures);
   return [...dead];
 }
 
@@ -885,10 +902,15 @@ async function notify(env, id, fresh) {
   for (const r of await Promise.allSettled(jobs)) {
     if (r.status === 'fulfilled') dead.push(...r.value);
     // Only the lines made here (service, status, reason); anything else could carry more.
-    else console.error('push failed: ' + (r.reason && /^(google|apple) [\w .-]+$/.test(r.reason.message) ? r.reason.message : 'could not send'));
+    else {
+      const why = 'push failed: ' + (r.reason && /^(google|apple) [\w .-]+$/.test(r.reason.message) ? r.reason.message : 'could not send');
+      console.error(why);
+      pushOops.push({ message: why, stack: r.reason && r.reason.stack, place: 'push', platform: 'server' });
+    }
   }
   // A dead address is dead in every group it was given to.
   if (dead.length) await db.batch(dead.map(t => db.prepare('DELETE FROM devices WHERE token = ?').bind(t)));
+  await keepPushOops(env);
 }
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', woff2: 'font/woff2', svg: 'image/svg+xml', png: 'image/png' };
@@ -903,4 +925,91 @@ async function serveWeb(path, search = '') {
   // The page is checked every time, so it and the versions it names arrive together.
   const cache = file.endsWith('.html') ? 'no-cache' : version || file.endsWith('.woff2') ? 'public, max-age=604800' : 'public, max-age=60';
   return new Response(res.body, { headers: { 'Content-Type': type, 'Cache-Control': cache, ...PRIVATE } });
+}
+
+// ---- Error reports --------------------------------------------------------------------------------------------
+// POST /api/oops: the app's error reports (web/oops.js sends them as text/plain with no-cors, so no CORS is needed;
+// platform is i, a or w: iPhone, Android or website),
+// and anything that breaks in this Worker itself. One row per distinct error (table `oops`): how many times, first
+// and last seen. No IP address, names, links or ids are kept: they're blanked by the app and again here.
+// D1 writes are shared by every app on the account, so this can't flood them: the table holds at most OOPS_ROWS
+// errors, a known error is written again at most once per OOPS_EVERY per server copy (the times in between are
+// added up in memory and written then), and one server copy writes at most OOPS_HOURLY times an hour.
+// The daily email of what broke is sent by the dailies Worker. Rows not seen for OOPS_KEEP_DAYS are deleted.
+const OOPS_ROWS = 1000;
+const OOPS_EVERY = 10 * 60 * 1000;
+const OOPS_HOURLY = 30;
+const OOPS_KEEP_DAYS = 30;
+const OOPS_NOISE = /Failed to fetch|Load failed|NetworkError|network connection|Internet connection|offline|AbortError|aborted|ResizeObserver loop|^Script error\.?$/i;
+const oopsState = { hour: 0, writes: 0, keys: new Map() };
+
+function oopsClean(s, n) {
+  return String(s == null ? '' : s).slice(0, n * 4)
+    .replace(/(?:https?|app|file):\/\/[^\/\s)]*/g, '')
+    .replace(/[?#][^\s)'":]*/g, '')
+    .replace(/\/([gj])\/[^\/\s):]+/g, '/$1/~')
+    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '~@~')
+    .replace(/[\w-]{12,}/g, function (w) { return /\d/.test(w) ? '~' : w; })
+    .replace(/[\u0000-\u0008\u000b-\u001f]/g, '')
+    .slice(0, n);
+}
+
+// Keep one error: side is 'app' or 'server'. Never throws.
+async function oopsKeep(env, side, r) {
+  try {
+    if (!env.DB) return;
+    const message = oopsClean(r.message, 300).replace(/\d{5,}/g, '#');
+    if (!message || OOPS_NOISE.test(message)) return;
+    const row = {
+      side, message,
+      stack: oopsClean(r.stack, 800).replace(/(^|[^:\d])\d{5,}/g, '$1#'),
+      place: oopsClean(r.place, 80),
+      platform: { i: 'ios', a: 'android', w: 'web', server: 'server' }[r.platform] || 'web',
+      version: String(r.version || '').replace(/[^\w.-]/g, '').slice(0, 20),
+    };
+    const top = (row.stack.split('\n').find(l => /:\d+/.test(l)) || '').trim();
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode([side, row.platform, row.version, row.message, top].join('|')));
+    const key = [...new Uint8Array(digest).slice(0, 10)].map(b => b.toString(16).padStart(2, '0')).join('');
+    const now = Date.now(), hour = Math.floor(now / 3600000);
+    const k = oopsState.keys.get(key) || { at: 0, n: 0 };
+    k.n++;
+    oopsState.keys.set(key, k);
+    if (now - k.at < OOPS_EVERY) return;
+    if (oopsState.hour !== hour) { oopsState.hour = hour; oopsState.writes = 0; }
+    if (oopsState.writes >= OOPS_HOURLY) return;
+    if (oopsState.keys.size > 500) oopsState.keys.clear();
+    oopsState.writes++;
+    const n = k.n;
+    k.at = now; k.n = 0;
+    await env.DB.prepare(
+      'INSERT INTO oops (key, side, platform, version, place, message, stack, count, first_at, last_at) ' +
+      'SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9 WHERE ?10 OR (SELECT COUNT(*) FROM oops) < ?11 ' +
+      'ON CONFLICT(key) DO UPDATE SET count = count + excluded.count, last_at = excluded.last_at')
+      .bind(key, side, row.platform, row.version, row.place, row.message, row.stack, n, now, k.known ? 1 : 0, OOPS_ROWS).run();
+    k.known = true;
+  } catch (e) { /* reporting must never break the app */ }
+}
+
+// The app's report: always answers 204, whatever it sent.
+async function oopsReport(request, env) {
+  try {
+    const text = await request.text();
+    if (text.length <= 8192) {
+      const r = JSON.parse(text);
+      if (r && typeof r === 'object') await oopsKeep(env, 'app', r);
+    }
+  } catch (e) { /* not a report */ }
+  return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*' } });
+}
+
+// This Worker's own error, from a catch that answers 500 or a nightly job that failed.
+function oopsServer(env, ctx, e, place) {
+  const p = oopsKeep(env, 'server', { message: (e && (e.name ? e.name + ': ' : '') + e.message) || String(e), stack: e && e.stack, place, platform: 'server' });
+  if (ctx && ctx.waitUntil) ctx.waitUntil(p);
+  return p;
+}
+
+// Nightly: forget errors not seen for a while.
+async function oopsTidy(env) {
+  try { await env.DB.prepare('DELETE FROM oops WHERE last_at < ?').bind(Date.now() - OOPS_KEEP_DAYS * 86400000).run(); } catch (e) { /* no table yet */ }
 }

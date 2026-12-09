@@ -612,3 +612,18 @@ test('an older app sees the keys it knows, unchanged, plus three it ignores', as
   assert.deepEqual(Object.keys(r.body), ['group', 'members', 'marks', 'plans', 'eves', 'plans2', 'push']);
   assert.deepEqual(r.body.marks, { [ME]: { [W]: 'f----' } });
 });
+
+test('an error report from the app is kept once, blanked, and counted', async () => {
+  const { env, worker } = { env: { DB: fakeD1() }, worker: await load() };
+  const send = body => worker.fetch(new Request('https://x.test/api/oops', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(body) }), env);
+  const r = await send({ message: "TypeError: x is undefined for sam@example.com 0412345678", stack: 'at draw (https://x.test/g/abcdefghij0123456789AB?x=1:10:5)', place: '/g/abcdefghij0123456789AB', platform: 'a', version: '1.2.3' });
+  assert.equal(r.status, 204);
+  await send({ message: 'TypeError: Failed to fetch' });
+  await send('not json');
+  const rows = env.DB.raw.prepare('SELECT * FROM oops').all();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].message, 'TypeError: x is undefined for ~@~ #');
+  assert.equal(rows[0].place, '/g/~');
+  assert.equal(rows[0].stack, 'at draw (/g/~:10:5)');
+  assert.deepEqual([rows[0].side, rows[0].platform, rows[0].version, rows[0].count], ['app', 'android', '1.2.3', 1]);
+});
