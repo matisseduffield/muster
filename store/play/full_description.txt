@@ -1,0 +1,20 @@
+Muster shows a group of friends the night that suits everyone. Tick the evenings you're free, see the best night, and put a plan on it.
+
+There are no accounts. Start a group, name it, and send your friends its four-letter code or its link. They type a name and they're in. A code lasts a week, and opening Invite gives it another week.
+
+Your week
+Each week runs Monday to Sunday. Tap an evening once for free, again for not free, and again to clear it. Home shows how many people are free each evening and names the best night: the one still to come with the most people free. Tap an evening to see who's free that night. You can answer for this week and the seven after it. Plans for the week sit under it, with the next few coming up after that.
+
+Plans
+Anyone in the group can make a plan: what's on, the evening, a start time, and if you like a place and a note. Everyone answers Going, Maybe or Can't. Going but running late? Pick the time you'll get there. A place opens in your maps app, and Add to calendar opens your calendar app with the plan filled in, for you to check and save.
+
+Also
+- A weekly reminder if you turn it on: Sunday at 6 pm, when you haven't marked every evening of the week ahead in one of your groups. Android may show it a little late
+- All your groups in one list, with how each week looks
+- Works without a connection. Changes are sent when it's back
+- Change your name or the group's, remove someone, leave, or delete the group for everyone
+- Report a group from inside the app
+
+Anyone who has a group's code or link can see the group, answer as anyone in it, change it and delete it. Only give them to people you want in the group. Our server stars out slurs and a few crude words in names and plans. It doesn't catch everything.
+
+No ads.
