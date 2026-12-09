@@ -8,7 +8,7 @@ on:
       mode:
         description: "look: print what App Store Connect holds. send: upload words and screenshots. submit: send, attach the newest build and submit for review."
         type: choice
-        options: [look, send, submit, review-look, review-build, review-resubmit]
+        options: [look, send, submit, review-look, review-cancel, review-build, review-resubmit]
         default: look
       version:
         description: "The version the listing is for (send and submit)"
