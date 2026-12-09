@@ -1,4 +1,3 @@
 What's new:
-- Add to calendar now puts the plan's place in the calendar's location, so it shows on a map
-- Evenings you tap are kept even if you go back without pressing Done
-- Smaller fixes: clearer wording when deleting a group, steadier syncing on a weak signal, and a few other touches
+- Muster now lets us know when something goes wrong in the app, so we can fix it sooner. The report never includes your groups, names or anything you type. The privacy policy has the details.
+- Small fixes behind the scenes.

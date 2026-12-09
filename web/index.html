@@ -5,6 +5,7 @@
 <!-- A group link is /g/<id> and a code's is /j/<code>, but the files sit at the top. The page also moves between
      those addresses without loading again, so everything is always looked for from the top: lib.js and the fonts. -->
 <base href="/">
+<script src="oops.js" data-to="https://muster.teloone.au/api/oops"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
@@ -1453,6 +1454,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   const getApp = !shell && location.hostname === 'muster.teloone.au' && /Android/.test(navigator.userAgent);
   // The website's copy is stamped with its version when it is published.
   const WEB_VERSION = '__VERSION__';
+  if (!WEB_VERSION.startsWith('__')) try { localStorage.setItem('oops.v', WEB_VERSION); } catch (x) {}
   /* ios:end */
   function aboutPage() {
     const v = appVersion/* ios:cut */ || (WEB_VERSION.startsWith('__') ? '' : WEB_VERSION)/* ios:end */;
@@ -1987,6 +1989,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.type === 'info') {
         if (typeof m.version === 'string') appVersion = m.version.slice(0, 20);
+        try { localStorage.setItem('oops.v', appVersion); } catch (x) {}   // for error reports (oops.js)
         // Whether the app can take pushes ('a' or 'i', or not at all), and whether
         // the phone was refused an address for them.
         shellPush = m.push === 'a' || m.push === 'i' ? m.push : false;
