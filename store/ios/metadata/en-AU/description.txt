@@ -3,7 +3,7 @@ Muster shows a group of friends the night that suits everyone. Tick the evenings
 There are no accounts. Start a group, name it, and send your friends its four-letter code or its link. They type a name and they're in. A code lasts a week, and opening Invite gives it another week.
 
 Your week
-Each week runs Monday to Sunday. Tap an evening once for free, again for not free, and again to clear it. Home shows how many people are free each evening and names the best night: the one still to come with the most people free. Tap an evening to see who's free that night. You can answer for this week and the seven after it.
+Each week runs Monday to Sunday. Tap an evening once for free, again for not free, and again to clear it. Home shows how many people are free each evening and names the best night: the one still to come with the most people free. Tap an evening to see who's free that night. You can answer for this week and the seven after it. Plans for the week sit under it, with the next few coming up after that.
 
 Plans
 Anyone in the group can make a plan: what's on, the evening, a start time, and, if you like, a place and a note. Everyone answers Going, Maybe or Can't. Going but running late? Pick the time you'll get there. A place opens in Maps, and Add to calendar opens your calendar with the plan filled in, ready to save.
