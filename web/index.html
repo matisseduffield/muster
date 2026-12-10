@@ -266,7 +266,8 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 .tk { flex: 1; min-width: 0; padding: 10px 14px 10px 16px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; }
 .tk-t { max-width: 100%; font-size: 1.0625rem; font-weight: 600; line-height: 1.375rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .tk-s { max-width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; font-size: .875rem; line-height: 1.25rem; color: var(--muted); }
-.tag { height: 20px; padding: 0 8px; border-radius: 10px; display: flex; align-items: center; font-size: .75rem; font-weight: 600; }
+.tag { width: 18px; height: 18px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; font-weight: 700; }
+.tag svg { width: 12px; height: 12px; }
 .tag.in { background: rgba(79, 209, 140, .14); color: var(--free); }
 .tag.maybe { background: rgba(242, 184, 75, .14); color: var(--maybe); }
 /* Coming up: the next few plans after the week shown, one short row each, so a plan
@@ -365,16 +366,17 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 
 /* The group */
 .people { padding: 18px 8px 16px; display: flex; flex-direction: column; gap: 16px; align-items: center; }
-.discs4 { align-self: stretch; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 12px; justify-items: center; }
-.person { min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 5px; text-decoration: none; }
-.person svg, .person .add { width: min(76px, 100%); height: auto; aspect-ratio: 1; display: block; }
-.person .add { width: 76px; max-width: 100%; display: grid; place-items: center; color: var(--muted); }
-.person .add svg { width: 22px; height: 22px; }
-.person .add span { width: 66%; aspect-ratio: 1; border-radius: 50%; border: 2px dashed #5A5872; display: grid; place-items: center; }
-.person > b { max-width: 100%; padding: 0 4px; font-size: .875rem; font-weight: 500; line-height: 1.25rem; border-radius: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plist { align-self: stretch; display: flex; flex-direction: column; }
+.person { width: 100%; min-height: 46px; padding: 0 2px; border: 0; background: none; color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
+.person + .person { box-shadow: inset 0 1px 0 var(--line); }
+.person > b { min-width: 0; font-size: 1rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person.me > b { font-weight: 600; color: var(--accent); }
-.person > b.armed { white-space: normal; text-align: center; font-size: .8125rem; line-height: 1.1rem; padding: 2px 6px; }
 .person.inv > b { color: var(--muted); }
+.pips { flex: none; display: flex; gap: 5px; }
+.pips i { width: 9px; height: 9px; border-radius: 50%; background: #3F3D50; }
+.pips i.f { background: var(--free); }
+.person .add { flex: none; width: 23px; display: grid; place-items: center; color: var(--muted); }
+.person .add svg { width: 20px; height: 20px; }
 .remind { padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; }
 .remind h3 { font-size: 1.125rem; font-weight: 600; }
 .remind p { max-width: 280px; margin-top: 4px; font-size: .9375rem; line-height: 1.4; color: var(--muted); }
@@ -1209,7 +1211,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
 
   function ticket(p, s) {
     const d = L.parse(p.day), r = L.replies(s, p), mine = (p.rsvp || {})[G.me];
-    const tag = mine === 'in' ? `<span class="tag in">You're going</span>` : mine === 'maybe' ? `<span class="tag maybe">Maybe</span>` : '';
+    const tag = mine === 'in' ? `<span class="tag in">${TICK}</span>` : mine === 'maybe' ? `<span class="tag maybe">?</span>` : '';
     return `<button class="ticket" data-act="plan" data-p="${p.id}" aria-label="${esc(p.text)}, ${L.planWhen(p)}, ${r.in.length} going${mine === 'in' ? ". You're going" : mine === 'maybe' ? '. You said maybe' : ''}">
       <span class="stub" aria-hidden="true"><small>${L.SHORT[L.dayOf(p.day)].toUpperCase()}</small><b>${d.getDate()}</b></span>
       <span class="tear" aria-hidden="true"></span><span class="notch t" aria-hidden="true"></span><span class="notch b" aria-hidden="true"></span>
@@ -1218,7 +1220,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   // A plan in Coming up: a short row, its date with the month, as it may be weeks away.
   function soonRow(p, s) {
     const d = L.parse(p.day), r = L.replies(s, p), mine = (p.rsvp || {})[G.me];
-    const tag = mine === 'in' ? `<span class="tag in">You're going</span>` : mine === 'maybe' ? `<span class="tag maybe">Maybe</span>` : '';
+    const tag = mine === 'in' ? `<span class="tag in">${TICK}</span>` : mine === 'maybe' ? `<span class="tag maybe">?</span>` : '';
     return `<button class="srow" data-act="plan" data-p="${p.id}" aria-label="${esc(p.text)}, ${L.planWhen(p)}, ${r.in.length} going${mine === 'in' ? ". You're going" : mine === 'maybe' ? '. You said maybe' : ''}">
       <span class="sd" aria-hidden="true"><small>${L.SHORT[L.dayOf(p.day)].toUpperCase()}</small><b>${d.getDate()} ${L.MON[d.getMonth()]}</b></span>
       <span class="tk" aria-hidden="true"><span class="tk-t">${esc(p.text)}</span><span class="tk-s"><span>${L.clock(p.mins)}, ${r.in.length} going</span>${tag}</span></span></button>`;
@@ -1230,7 +1232,9 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     const free = sel >= 0 ? L.freeOn(s, w, sel) : [];
     const chips = [...free.filter(m => m.id !== G.me).sort(byName), ...free.filter(m => m.id === G.me)];
     const who = sel < 0 ? '' : `<div class="who" aria-live="polite">${chips.length ? `<span class="who-cap">Free on ${L.DAYS[sel]}</span><ul class="chips" style="margin:0;padding:0;list-style:none">${chips.map(m => `<li class="chip"><span>${m.id === G.me ? 'You' : esc(m.name)}</span></li>`).join('')}</ul>` : `<span class="who-cap">Nobody's free on ${L.DAYS[sel]}</span>`}</div>`;
-    const plans = L.plansIn(s, w, now), soon = L.plansAfter(s, w);
+    // Home fits one screen: three plans at most, then "N more" shows the rest.
+    const allP = L.plansIn(s, w, now), allS = L.plansAfter(s, w), cap = ui.allPlans ? Infinity : 3;
+    const plans = allP.slice(0, cap), soon = allS.slice(0, Math.max(0, cap - plans.length)), more = allP.length + allS.length - plans.length - soon.length;
     const sub = G.offline ? `<span class="g-sub off">${G.queue.length ? 'Offline. Changes will send later' : 'Offline'}</span>` : `<span class="g-sub">${people(n)}</span>`;
     const main = n < 2 ? `<button class="cta" data-act="invite">Invite friends</button>`
       : sel >= 0 && !L.isGone(w, sel, now) ? `<button class="cta" data-act="newplan" data-d="${sel}">Plan ${L.DAYS[sel]}</button>`
@@ -1245,7 +1249,6 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       <main class="grow-1">
         ${bestBlock(sum, w, now)}
         <section class="card weekcard" aria-label="The week">
-          <h2 class="cap">Who's free</h2>
           ${letters(w, now)}
           ${countsRow(s, w, now, 'sel', sel, false)}
           ${who}
@@ -1255,6 +1258,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         </section>
         ${plans.map(p => ticket(p, s)).join('')}
         ${soon.length ? `<section class="soon" aria-labelledby="soon-t"><h2 class="cap" id="soon-t">Coming up</h2><div class="card soon-list">${soon.map(p => soonRow(p, s)).join('')}</div></section>` : ''}
+        ${more > 0 ? `<button class="link" data-act="allplans">${more} more</button>` : ''}
       </main>
       <div class="dock">${main}</div>
     </div>`;
@@ -1437,21 +1441,15 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
 
   // A person: a disc with their initial, ringed by seven arcs for this week's evenings,
   // Monday at the top and on round clockwise, green where they're free.
-  function ring(e, me, initial) {
-    const arc = i => {
-      const a0 = (-90 + i * 360 / 7 + 5.04) * Math.PI / 180, a1 = a0 + 41.35 * Math.PI / 180;
-      const pt = a => `${(38 + 33 * Math.cos(a)).toFixed(1)} ${(38 + 33 * Math.sin(a)).toFixed(1)}`;
-      return `<path d="M ${pt(a0)} A 33 33 0 0 1 ${pt(a1)}" fill="none" stroke="${e[i] === 'f' ? '#4FD18C' : '#3F3D50'}" stroke-width="4.5" stroke-linecap="round"/>`;
-    };
-    return `<svg viewBox="0 0 76 76" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6].map(arc).join('')}<circle cx="38" cy="38" r="25" fill="${me ? '#9C8AFF' : '#5540C2'}"/><text x="38" y="38" text-anchor="middle" dominant-baseline="central" font-size="21" font-weight="600" fill="${me ? '#16151D' : '#F3EFFF'}" font-family="Hanken Grotesk, sans-serif">${esc(initial)}</text></svg>`;
-  }
+  // Someone's week as seven small pips: green on the evenings they're free.
+  const pips = e => `<span class="pips" aria-hidden="true">${[...e].map(x => `<i${x === 'f' ? ' class="f"' : ''}></i>`).join('')}</span>`;
   function groupPage() {
     const s = visible(), w = L.weekKey(new Date()), n = s.members.length, hid = hiddenHere();
     const list = [...s.members.filter(m => m.id === G.me), ...s.members.filter(m => m.id !== G.me)];
     const person = m => {
       const me = m.id === G.me, e = L.eves(s, m.id, w), k = [...e].filter(x => x === 'f').length;
       const said = `${me ? 'You, ' : ''}${esc(m.name)}: free ${k} ${k === 1 ? 'evening' : 'evenings'} this week${me ? '. Change your name' : ''}`;
-      return `<button class="person${me ? ' me' : ''}" data-act="person" data-id="${m.id}" aria-label="${said}">${ring(e, me, [...m.name.trim()][0] || '?')}<b aria-hidden="true">${me ? 'You' : esc(m.name)}</b></button>`;
+      return `<button class="person${me ? ' me' : ''}" data-act="person" data-id="${m.id}" aria-label="${said}"><b aria-hidden="true">${me ? 'You' : esc(m.name)}</b>${pips(e)}</button>`;
     };
     // New plans can be turned on (ready), or can't right now (unable): then its switch is off and the card says so.
     const on = remindOn(), card = plansCard(), pl = card === 'ready' && plansOn();
@@ -1461,7 +1459,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         <form data-form="rename-group" autocomplete="off" style="padding:10px 0 12px"><div class="big mid"><input type="text" name="name" maxlength="40" aria-label="Group name" value="${esc(s.group.name)}" required autocapitalize="words" enterkeyhint="done"></div></form>
         <section class="card people" aria-label="${people(n)}">
           <h3 class="cap">${people(n)}</h3>
-          <div class="discs4">${list.map(person).join('')}<button class="person inv" data-act="invite" aria-label="Invite someone"><span class="add" aria-hidden="true"><span>${ADD}</span></span><b>Invite</b></button></div>
+          <div class="plist">${list.map(person).join('')}<button class="person inv" data-act="invite" aria-label="Invite someone"><b>Invite</b><span class="add" aria-hidden="true">${ADD}</span></button></div>
           ${hid.length ? `<button class="link" data-act="hidden">${people(hid.length)} hidden</button>` : ''}
         </section>
         ${/* ios:cut */!shell ? '' : /* ios:end */`<section class="card remind" aria-labelledby="rm-t"><div><h3 id="rm-t">Weekly reminder</h3><p>A notification every Sunday at 6 pm to mark your evenings for the week ahead.</p></div>
@@ -1690,6 +1688,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     wk(d) { const w = L.addDays(ui.week, 7 * +d.dir), n = L.weeksApart(L.weekKey(new Date()), w); if (n < 0 || n > AHEAD) return; ui.week = w; ui.sel = -1; render(); },
     // Who's free on an evening: tapped again, put away.
     sel(d) { ui.sel = ui.sel === +d.d ? -1 : +d.d; render(); },
+    allplans() { ui.allPlans = true; render(); },
     // Your evening: free, not free, or no answer again.
     eve(d) {
       const i = +d.d, now = new Date();
