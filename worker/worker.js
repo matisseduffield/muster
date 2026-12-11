@@ -147,7 +147,7 @@ export default {
       if (url.pathname === '/.well-known/apple-app-site-association') return json(APPLE_LINKS, 200, { 'Cache-Control': 'public, max-age=3600' });
       if (url.pathname === '/.well-known/assetlinks.json') return json(ANDROID_LINKS, 200, { 'Cache-Control': 'public, max-age=3600' });
       if (url.pathname === '/app') return new Response(null, { status: 302, headers: { Location: storePage(request), 'Cache-Control': 'no-store', ...PRIVATE } });
-      if (request.method === 'GET') return await serveWeb(url.pathname, url.search);
+      if (request.method === 'GET') return await serveWeb(url.pathname, url.search, env, request);
       return fail(405, 'Not allowed');
     } catch (e) {
       oopsServer(env, ctx, e, url.pathname);
@@ -329,20 +329,28 @@ async function asker(request) {
   return [...new Uint8Array(hash)].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function findCode(env, raw, request) {
+// Where a join code leads: the group's id, null for a miss, or 'limit' once this caller has guessed too often.
+// A miss counts, whoever asks (the app, or the page a code's link opens), so there is one count and no way round it.
+async function codeGroup(env, raw, request) {
   const db = env.DB, now = Date.now();
   const who = await asker(request);
   const tries = await db.prepare('SELECT n FROM guesses WHERE who = ? AND since > ?').bind(who, now - HOUR).first();
-  if (tries && tries.n >= GUESSES) return fail(429, 'Too many tries');
+  if (tries && tries.n >= GUESSES) return 'limit';
   const code = String(raw).toUpperCase();
   const hit = CODE.test(code) ? await db.prepare('SELECT group_id FROM codes WHERE code = ? AND expires > ?').bind(code, now).first() : null;
-  if (hit) return json({ id: hit.group_id });
+  if (hit) return { id: hit.group_id };
   // A miss counts; the count starts again an hour after its first.
   await db.batch([db.prepare(
     'INSERT INTO guesses (who, n, since) VALUES (?, 1, ?) ON CONFLICT(who) DO UPDATE SET ' +
     'n = CASE WHEN guesses.since <= ? THEN 1 ELSE guesses.n + 1 END, since = CASE WHEN guesses.since <= ? THEN excluded.since ELSE guesses.since END'
   ).bind(who, now, now - HOUR, now - HOUR)]);
-  return fail(404, 'No such code');
+  return null;
+}
+
+async function findCode(env, raw, request) {
+  const hit = await codeGroup(env, raw, request);
+  if (hit === 'limit') return fail(429, 'Too many tries');
+  return hit ? json(hit) : fail(404, 'No such code');
 }
 
 // The word filter: slurs and a few crude words are starred out of anything typed.
@@ -917,9 +925,10 @@ async function notify(env, id, fresh) {
 }
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', woff2: 'font/woff2', svg: 'image/svg+xml', png: 'image/png' };
-async function serveWeb(path, search = '') {
+async function serveWeb(path, search = '', env, request) {
   let file = path.replace(/^\/+/, '');
-  if (!file || /^[gj]\/[^/]+$/.test(file)) file = 'index.html';
+  const link = file.match(/^([gj])\/([^/]+)$/);
+  if (!file || link) file = 'index.html';
   if (!/^[a-z0-9-]+(\/[a-z0-9-]+)*\.(html|js|json|woff2|svg|png)$/.test(file)) return fail(404, 'Not found');
   const version = /^\?v=\d+$/.test(search) ? search : '';
   const res = await fetch(WEB + file + version, { cf: { cacheTtl: 300, cacheEverything: true } });
@@ -927,7 +936,27 @@ async function serveWeb(path, search = '') {
   const type = TYPES[file.split('.').pop()];
   // The page is checked every time, so it and the versions it names arrive together.
   const cache = file.endsWith('.html') ? 'no-cache' : version || file.endsWith('.woff2') ? 'public, max-age=604800' : 'public, max-age=60';
-  return new Response(res.body, { headers: { 'Content-Type': type, 'Cache-Control': cache, ...PRIVATE } });
+  const headers = { 'Content-Type': type, 'Cache-Control': cache, ...PRIVATE };
+  const title = link && env && env.DB ? await previewTitle(env, link[1], link[2], request).catch(() => '') : '';
+  if (!title) return new Response(res.body, { headers });
+  return new Response((await res.text()).replace(OG_TITLE, (all, before, after) => before + title + after), { headers });
+}
+
+// What a chat app shows beside a group's link or a code's link: the page's own picture and line, with the
+// group's name in the title. Whoever holds the link can already read the group, so the name tells them nothing
+// new; a code is looked up through the same count of wrong guesses as the app's own asking.
+const OG_TITLE = /(<meta property="og:title" content=")[^"]*(">)/;
+const attr = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function previewTitle(env, kind, key, request) {
+  let id = key;
+  if (kind === 'j') {
+    const hit = await codeGroup(env, key, request);
+    if (!hit || hit === 'limit') return '';
+    id = hit.id;
+  } else if (!ID.test(id)) return '';
+  const g = await env.DB.prepare(`SELECT name FROM groups WHERE id = ? AND ${LIVE}`).bind(id).first();
+  if (!g || !g.name) return '';
+  return attr(kind === 'j' ? `Join ${g.name} on Muster` : `${g.name}: when are you free?`);
 }
 
 // ---- Error reports --------------------------------------------------------------------------------------------

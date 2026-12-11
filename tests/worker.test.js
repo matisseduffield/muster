@@ -260,6 +260,42 @@ test('wrong guesses are cut off, and start again after an hour', async () => {
   assert.equal(env.DB.raw.prepare('SELECT n FROM guesses').get().n, 1);
 });
 
+// ---- link previews ----
+// The page comes from the releases repo; here it is the file in web/, so the real tags are the ones checked.
+async function withPage(run) {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response(fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8'));
+  try { return await run(); } finally { globalThis.fetch = real; }
+}
+const ogTitle = html => (html.match(/<meta property="og:title" content="([^"]*)">/) || [])[1];
+
+test("a group's link and a code's link are previewed with the group's name", async () => {
+  const { worker, env, call, post } = await setup();
+  await post([{ t: 'group', name: 'Tom & "the" <crew>' }, { t: 'member', id: ME, name: 'Me' }]);
+  const { code } = (await call('POST', `/api/g/${G}/code`)).body;
+  await withPage(async () => {
+    const page = async at => (await worker.fetch(new Request('https://x.test' + at), env)).text();
+    assert.equal(ogTitle(await page('/')), 'Muster');
+    assert.equal(ogTitle(await page(`/j/${code}`)), 'Join Tom &amp; &quot;the&quot; &lt;crew&gt; on Muster');
+    assert.equal(ogTitle(await page(`/g/${G}`)), 'Tom &amp; &quot;the&quot; &lt;crew&gt;: when are you free?');
+    assert.equal(ogTitle(await page(`/g/${G2}`)), 'Muster', 'no such group');
+    assert.match(await page(`/j/${code}`), /og:image" content="https:\/\/muster\.teloone\.au\/icons\/share\.png"/);
+  });
+});
+
+test("a wrong code's page counts as a wrong guess, and a caller cut off learns nothing from a page", async () => {
+  const { worker, env, call, start } = await setup();
+  await start();
+  const { code } = (await call('POST', `/api/g/${G}/code`)).body;
+  const wrong = code === 'BBBB' ? 'CCCC' : 'BBBB';
+  await withPage(async () => {
+    const page = async at => (await worker.fetch(new Request('https://x.test' + at), env)).text();
+    for (let k = 0; k < 10; k++) assert.equal(ogTitle(await page(`/j/${wrong}`)), 'Muster');
+    assert.equal(ogTitle(await page(`/j/${code}`)), 'Muster');
+  });
+  assert.equal((await call('GET', `/api/code/${code}`)).status, 429);
+});
+
 test('rubbish in place of a code is a miss, not an error', async () => {
   const { call } = await setup();
   for (const bad of ['AEIO', 'BCD', 'BCDFG', '%27--', 'B1CD']) assert.equal((await call('GET', `/api/code/${bad}`)).status, 404);
