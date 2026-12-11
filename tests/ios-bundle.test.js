@@ -123,7 +123,10 @@ test('the copy talks to the app only in ways the app answers', async () => {
   assert.deepEqual(heard, [...HEARS].sort());
   for (const type of heard) assert.ok(swift.includes(`"type": "${type}"`), `the app never sends ${type}`);
   // And the app answers nothing the page does not send.
-  const handled = [...swift.matchAll(/case ((?:"\w+"(?:, )?)+):/g)].flatMap(m => m[1].match(/\w+/g)).sort();
+  // (The kinds of haptic are cases too, inside the haptic one: they are not messages.)
+  const kinds = ['tick', 'ok', 'no'];
+  for (const kind of kinds) assert.match(shell, new RegExp(`^ {12}case "${kind}": `, 'm'));
+  const handled = [...swift.matchAll(/case ((?:"\w+"(?:, )?)+):/g)].flatMap(m => m[1].match(/\w+/g)).filter(t => !kinds.includes(t)).sort();
   assert.deepEqual(handled, sent);
   // What the app tells the page is what the page reads: the version, whether notifications
   // are allowed, that it takes pushes, and whether iOS refused it an address.

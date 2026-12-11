@@ -286,10 +286,15 @@ class MainActivity : ComponentActivity() {
                         .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, msg.optLong("end")),
                 )
             }
-            // System tap feedback; Android skips it if touch feedback is off.
+            // System touch feedback; Android skips it if touch feedback is off. A tap by default, a tick
+            // for a small change, and from Android 11 its own "done" and "no" (a plain tap before that).
             "haptic" -> web.performHapticFeedback(
-                if (msg.optString("kind") == "tick") HapticFeedbackConstants.CLOCK_TICK
-                else HapticFeedbackConstants.VIRTUAL_KEY,
+                when (msg.optString("kind")) {
+                    "tick" -> HapticFeedbackConstants.CLOCK_TICK
+                    "ok" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+                    "no" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+                    else -> HapticFeedbackConstants.VIRTUAL_KEY
+                },
             )
             "notify" -> Reminders.set(this, msg.optJSONArray("items") ?: return)
             // Android 13+ asks before notifying; earlier ones allow it from the start.
