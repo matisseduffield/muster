@@ -1606,6 +1606,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   function sure(key) {
     if (ui.confirm === key) { ui.confirm = null; clearTimeout(confirmTimer); return true; }
     ui.confirm = key;
+    buzz();
     clearTimeout(confirmTimer);
     confirmTimer = setTimeout(() => {
       ui.confirm = null;
@@ -1625,7 +1626,9 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     try { await navigator.share({ title: G.state.group.name, text, url }); } catch (e) { if (e && e.name !== 'AbortError') await copy(); }
     /* ios:end */
   }
-  const buzz = () => { /* ios:cut */if (shell) /* ios:end */tell({ type: 'haptic', kind: 'tick' }); };
+  // Under the thumb, in the apps: a tick for a small change, a tap for a button that did its job,
+  // "ok" when something is saved or joined, "no" when it couldn't be done.
+  const buzz = (kind = 'tick') => { /* ios:cut */if (shell) /* ios:end */tell({ type: 'haptic', kind }); };
 
   // A new plan starts on the evening tapped on home, or the best night, at 7 pm.
   function startPlan(d) {
@@ -1639,6 +1642,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     const min = Math.min(480, sh.start), next = Math.max(min, Math.min(1410, sh.mins + by));
     if (next === sh.mins) return false;
     sh.mins = next;
+    buzz();
     const page = sheetRoot.querySelector('.page');
     page.querySelector('.tval').textContent = L.clock(next);
     const [less, more] = page.querySelectorAll('.step');
@@ -1705,18 +1709,18 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       sh.w = w; sh.marks = marksFor(w); sh.dirty = false; renderSheet();
     },
     etap(d) { const sh = top(), i = +d.d; sh.marks[i] = sh.marks[i] === 'f' ? 'n' : 'f'; sh.dirty = true; buzz(); renderSheet(); },
-    evedone() { const sh = top(); sendWeek(sh); sh.dirty = false; ui.week = sh.w; ui.sel = -1; closeSheet(); render(); },
+    evedone() { const sh = top(); sendWeek(sh); sh.dirty = false; buzz('ok'); ui.week = sh.w; ui.sel = -1; closeSheet(); render(); },
     newplan(d) { startPlan(d.d); },
     plan(d) { openSheet({ kind: 'plan', id: d.p }); },
     rsvp(d) {
       const p = planOf(top().id); if (!p) return;
       const said = (p.rsvp || {})[G.me] || '';
       push({ t: 'rsvp', p: p.id, m: G.me, v: said === d.v ? '' : d.v });
-      top().picking = false; buzz(); renderSheet();
+      top().picking = false; buzz(d.v === 'in' && said !== 'in' ? 'ok' : 'tick'); renderSheet();
     },
     latepick() { top().picking = true; renderSheet(); },
-    late(d) { const p = planOf(top().id); push({ t: 'rsvp', p: p.id, m: G.me, v: 'in', late: +d.v }); top().picking = false; renderSheet(); },
-    ontime() { const p = planOf(top().id); push({ t: 'rsvp', p: p.id, m: G.me, v: 'in' }); top().picking = false; renderSheet(); },
+    late(d) { const p = planOf(top().id); push({ t: 'rsvp', p: p.id, m: G.me, v: 'in', late: +d.v }); top().picking = false; buzz(); renderSheet(); },
+    ontime() { const p = planOf(top().id); push({ t: 'rsvp', p: p.id, m: G.me, v: 'in' }); top().picking = false; buzz(); renderSheet(); },
     // The phone's own calendar sheet, with the plan's start, place and note.
     cal() {
       const p = planOf(top().id); if (!p) return;
@@ -1736,19 +1740,20 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       const p = planOf(top().id); if (!p) return;
       openSheet({ kind: 'new', id: p.id, w: L.mondayOf(p.day), d: L.dayOf(p.day), mins: p.mins, start: p.mins, text: p.text, place: p.place || '', note: p.note || '' });
     },
-    pday(d) { top().d = +d.d; renderSheet(); },
+    pday(d) { top().d = +d.d; buzz(); renderSheet(); },
     time(d) { if (!held) setTime(+d.v); held = false; },
     scrap() {
       const sh = top();
       if (!sure('scrap:' + sh.id)) return renderSheet();
       push({ t: 'plan', id: sh.id, deleted: true });
+      buzz('tap');
       // Both the edit page and the plan under it go.
       const back = Math.min(2, ui.stack.length);
       ui.stack.length -= back; renderSheet(); history.go(-back);
     },
     invite() {
       // A group started offline has no code until the server has it.
-      if (!G.state.group.version) { sync(); return toast("Group not sent yet. Invite once you're online."); }
+      if (!G.state.group.version) { sync(); buzz('no'); return toast("Group not sent yet. Invite once you're online."); }
       const g = G;
       openSheet({ kind: 'invite', code: g.invite || '' });
       // Asking gives the code another week, so it's asked for each time.
@@ -1777,7 +1782,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     hide() {
       const id = top().id;
       setHidden(G.id, [...hiddenIn(G.id).filter(x => x !== id), id]);
-      closeSheet(); render();
+      buzz('tap'); closeSheet(); render();
     },
     // Taken out of the group, for everyone: two taps.
     remove() {
@@ -1785,16 +1790,18 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       if (!sure('remove:' + id)) return renderSheet();
       closeSheet();
       push({ t: 'member', id, removed: true });
+      buzz('tap');
       renderSheet(); render();
     },
     hidden() { openSheet({ kind: 'hidden' }); },
     unhide(d) {
       setHidden(G.id, hiddenIn(G.id).filter(x => x !== d.id));
+      buzz();
       if (!hiddenHere().length) closeSheet(); else renderSheet();
       render();
     },
     reportplan() { openSheet({ kind: 'report', id: top().id }); },
-    copymail() { closeSheet(); /* ios:cut */if (shell) /* ios:end */tell({ type: 'copy', text: SUPPORT }); toast('Address copied'); },
+    copymail() { closeSheet(); /* ios:cut */if (shell) /* ios:end */tell({ type: 'copy', text: SUPPORT }); buzz('tap'); toast('Address copied'); },
     agree() {
       ls.set('muster.agreed', true);
       const then = agreeNext; agreeNext = null;
@@ -1803,11 +1810,11 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     },
     remind(d) {
       if (d.v === 'on') { if (!remindOn()) { wanted.add('remind'); tell({ type: blocked ? 'openSettings' : 'askNotifications' }); } return; }
-      ls.set('muster.remind', false); schedule(); renderSheet();
+      ls.set('muster.remind', false); buzz(); schedule(); renderSheet();
     },
     plans(d) {
       if (d.v === 'on') { if (!pushKind()) return; if (!plansOn()) { wanted.add('plans'); tell({ type: blocked ? 'openSettings' : 'askNotifications' }); } return; }
-      if (plansOn()) plansOff();
+      if (plansOn()) { plansOff(); buzz(); }
       schedule(); renderSheet();
     },
     // The one question about notifications: yes turns on the reminder and New plans both.
@@ -1836,7 +1843,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         leaving.delete(g.id);
         // The group may have been opened afresh meanwhile: it is known by its id.
         const here = G && G.id === g.id ? G : null;
-        if (!ok) { toast("Couldn't leave. Try again when you're online."); if (here) { ui.confirm = null; renderSheet(); } return; }
+        if (!ok) { buzz('no'); toast("Couldn't leave. Try again when you're online."); if (here) { ui.confirm = null; renderSheet(); } return; }
+        buzz('tap');
         g.left = true; g.queue = [];
         if (here) { here.left = true; here.queue = []; }
         forget(g.id);
@@ -1849,7 +1857,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       // A group the server never had is only on this phone.
       const sent = g.state.group.version ? fetch(`${API}/api/g/${g.id}/delete`, { method: 'POST' }).then(res => res.ok || res.status === 404) : Promise.resolve(true);
       sent.catch(() => false).then(ok => {
-        if (!ok) { toast("Couldn't delete. Try again when you're online."); if (g === G) { ui.confirm = null; renderSheet(); } return; }
+        if (!ok) { buzz('no'); toast("Couldn't delete. Try again when you're online."); if (g === G) { ui.confirm = null; renderSheet(); } return; }
+        buzz('tap');
         g.left = true; g.queue = [];
         forget(g.id);
         if (g === G) go('/', true);
@@ -1857,7 +1866,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     },
     // I'm already in this group: which one.
     claim() { agreeFirst(() => openSheet({ kind: 'claim' })); },
-    pick(d) { G.me = d.id; remember(G); ui.stack = []; joined(false); },
+    pick(d) { G.me = d.id; remember(G); ui.stack = []; buzz('ok'); joined(false); },
   };
 
   const forms = {
@@ -1883,6 +1892,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       [{ t: 'group', name }, { t: 'member', id: me, name: mine }].forEach(op => { L.applyOp(g.state, op); g.queue.push(op); });
       persist(g); remember(g);
       made = g;
+      buzz('ok');
       toStep(3, '/g/' + id);
     },
     // Four letters. A pasted group link still works.
@@ -1899,7 +1909,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       // Retyped while we were asking: this answer is for the old code.
       const now = app.querySelector('input[name=code]');
       if (now && now.value.trim().toUpperCase() !== code) return forms.code(now.form.elements);
-      if (r.id) { history.replaceState({ fd: st().fd }, '', '/g/' + r.id); path = location.pathname; return route(); }
+      if (r.id) { buzz('tap'); history.replaceState({ fd: st().fd }, '', '/g/' + r.id); path = location.pathname; return route(); }
+      buzz('no');
       ui.bad = r.err; ui.code = code; render();
       const el = app.querySelector('input[name=code]'); if (el) el.focus();
     },
@@ -1917,19 +1928,20 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         G.me = rid();
         push({ t: 'member', id: G.me, name: mine });
         remember(G);
+        buzz('ok');
         joined(true);
       });
     },
     me(f) {
       const name = clean(f.name.value, 24);
       if (!name) return f.name.focus();
-      if (name !== L.member(G.state, G.me).name) { push({ t: 'member', id: G.me, name }); ls.set('muster.name', name); }
+      if (name !== L.member(G.state, G.me).name) { push({ t: 'member', id: G.me, name }); ls.set('muster.name', name); buzz('ok'); }
       f.name.blur(); closeSheet(); render();
     },
     'rename-group'(f) {
       const name = clean(f.name.value, 40);
       if (!name) { f.name.value = G.state.group.name; return; }
-      if (name !== G.state.group.name) { push({ t: 'group', name }); remember(G); render(); toast('Group renamed'); }
+      if (name !== G.state.group.name) { push({ t: 'group', name }); remember(G); render(); buzz('ok'); toast('Group renamed'); }
       f.name.blur();
     },
     plan() {
@@ -1938,6 +1950,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       const day = L.addDays(sh.w, sh.d), op = { t: 'plan', id: sh.id || rid(), by: sh.id ? (planOf(sh.id).by || G.me) : G.me, text, day, mins: sh.mins, place: clean(sh.place, 80), note: clean(sh.note, 140) };
       if (!L.member(G.state, op.by)) op.by = G.me;
       if (sh.id) push(op); else push(op, { t: 'rsvp', p: op.id, m: G.me, v: 'in' });
+      buzz('ok');
       ui.week = sh.w; ui.sel = -1;
       closeSheet(); render();
     },
@@ -2037,7 +2050,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       }
       if (m.type === 'notifications') {
         if (m.allowed) turnOn();
-        else { blocked = true; toast('Notifications are off for Muster in Settings.'); }
+        else { blocked = true; buzz('no'); toast('Notifications are off for Muster in Settings.'); }
         renderSheet(true);
       }
       if (m.type === 'pushToken') {
