@@ -78,6 +78,12 @@ group it leads to.
 `POST /api/g/<id>/ops` applies a list of changes and returns the group. A group's
 22-character id is its secret. A daily cron drops weeks more than 35 days old.
 
+**Link previews.** A chat app shows a card beside a shared link: the picture `web/icons/share.png`
+(drawn from `scripts/share-card.html`, 1200 x 630) and the page's `og:` tags. For a group's link and a
+code's link the server writes the group's name into `og:title` as it serves the page ("Join Uni Mates on
+Muster"; `previewTitle` in `worker/worker.js`). A code is looked up through the same count of wrong
+guesses as the app's own asking (`codeGroup`), so a page is no way round the limit.
+
 ## Releasing
 
 In this order, so nothing new ever talks to a server that doesn't know it yet:

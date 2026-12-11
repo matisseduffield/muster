@@ -49,6 +49,7 @@ export const LEAVE = [
   'icons/icon-512.png',
   'icons/maskable-192.png',
   'icons/maskable-512.png',
+  'icons/share.png',                // the picture beside a shared link
 ];
 
 // What must not be in the iPhone app's copy, and why. Checked against every text

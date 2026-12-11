@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- The picture a chat app shows beside a Muster link (web/icons/share.png, 1200 x 630).
+     To redraw it: open this file in a browser window 1200 x 630 and take a picture of the page.
+     It uses the app's own font, icon and colours, so keep it in step with the store pictures. -->
+<meta charset="utf-8">
+<style>
+@font-face { font-family: "Hanken Grotesk"; src: url("../web/fonts/hanken-grotesk-latin.woff2") format("woff2"); font-weight: 400 600; }
+* { margin: 0; box-sizing: border-box; }
+body { width: 1200px; height: 630px; overflow: hidden; font-family: "Hanken Grotesk", sans-serif; color: #F2F1F7;
+  background: radial-gradient(120% 90% at 50% -20%, #3B2F6E 0%, #241F3A 45%, #1B1A24 100%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 38px; }
+.brand { display: flex; align-items: center; gap: 20px; font-size: 52px; font-weight: 600; letter-spacing: -.01em; }
+.brand img { width: 76px; height: 76px; border-radius: 18px; }
+h1 { font-size: 86px; line-height: 1.16; font-weight: 600; letter-spacing: -.02em; text-align: center; -webkit-text-stroke: 1.5px #F2F1F7; }
+h1 b { font-weight: 600; display: inline-block; padding: 0 22px 6px; border-radius: 18px; background: #4FD18C; color: #16151D; -webkit-text-stroke: 1.5px #16151D; }
+.week { display: flex; gap: 16px; padding: 16px 18px; border-radius: 30px; background: #282733; box-shadow: 0 0 0 1px #3A3948; }
+.week i { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 34px; font-weight: 600; background: #2F5B4C; }
+.week i.mid { background: #3E9A70; color: #16151D; }
+.week i.best { background: #4FD18C; color: #16151D; }
+</style>
+<div class="brand"><img src="../web/icons/icon.svg" alt="">Muster</div>
+<h1>Find the night that<br><b>suits everyone</b></h1>
+<div class="week"><i>1</i><i class="mid">5</i><i>2</i><i class="best">7</i><i>3</i><i class="mid">6</i><i>3</i></div>
