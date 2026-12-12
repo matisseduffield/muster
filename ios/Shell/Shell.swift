@@ -316,8 +316,10 @@ final class Pages: NSObject, WKURLSchemeHandler {
     }
 }
 
-/// Notifications the phone shows by itself at a set time. No server involved.
-/// (New plans, which the server pushes, only says here that the app takes them.)
+/// Notifications the phone shows by itself at a set time: the Sunday reminder
+/// and the reminder on the day of a plan. No server involved. (What the server
+/// pushes about plans only says here that the app takes them, and takes off or
+/// moves the reminder of a plan that is off or has moved.)
 enum Notices {
     /// iOS turned down this phone's request for a push address: the page's New
     /// plans card says it can't be turned on right now. Cleared when iOS gives one.
@@ -339,7 +341,8 @@ enum Notices {
         }
     }
 
-    /// Swaps everything waiting for these: [{ id, at (ms), title, body, open }].
+    /// Swaps everything waiting for these: [{ id, at (ms), title, body, open, plan? }].
+    /// One with a plan is that plan's reminder ("plan-<id>") and opens it.
     /// iOS keeps at most 64 per app, so only the soonest go in.
     static func replace(_ items: [[String: Any]], limit: Int = 60) {
         let center = UNUserNotificationCenter.current()
@@ -357,10 +360,44 @@ enum Notices {
             content.title = item["title"] as? String ?? ""
             content.body = item["body"] as? String ?? ""
             content.sound = .default
-            if let open = item["open"] as? String { content.userInfo = ["open": open] }
+            if let open = item["open"] as? String {
+                content.userInfo = ["open": open]
+                if let plan = item["plan"] as? String { content.userInfo["plan"] = plan }
+            }
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: Date(timeIntervalSince1970: at / 1000))
             let id = item["id"] as? String ?? String(Int(at))
             center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+        }
+    }
+
+    /// A push says a plan is off (`gone`) or has moved (`plan`, `day`, `mins`)
+    /// and the page may not be running: the plan's own reminder, if one is
+    /// waiting, is taken off, or moved to the new day by the page's rule (9 in
+    /// the morning, or two hours before a plan that starts before 11). The page
+    /// writes it again in full the next time it runs.
+    static func changed(_ info: [AnyHashable: Any], done: @escaping () -> Void) {
+        let center = UNUserNotificationCenter.current()
+        let isId = { (s: String) in s.range(of: "^[A-Za-z0-9_-]{22}$", options: .regularExpression) != nil }
+        if let gone = info["gone"] as? String, isId(gone) {
+            center.removePendingNotificationRequests(withIdentifiers: ["plan-" + gone])
+            return done()
+        }
+        guard let plan = info["plan"] as? String, isId(plan),
+              let day = info["day"] as? String,
+              let mins = (info["mins"] as? NSNumber)?.intValue, (0...1439).contains(mins) else { return done() }
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return done() }
+        let early = mins >= 660 ? 540 : max(0, mins - 120)
+        let when = DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: early / 60, minute: early % 60, second: 0)
+        let id = "plan-" + plan
+        center.getPendingNotificationRequests { waiting in
+            guard let old = waiting.first(where: { $0.identifier == id }) else { return done() }
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+            guard let at = Calendar.current.date(from: when), at > Date(),
+                  let content = old.content.mutableCopy() as? UNMutableNotificationContent else { return done() }
+            let hour = (mins / 60 + 11) % 12 + 1, minute = mins % 60
+            content.body = "Today at \(hour)\(minute == 0 ? "" : String(format: ":%02d", minute)) \(mins < 720 ? "am" : "pm")"
+            center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))) { _ in done() }
         }
     }
 }
@@ -390,8 +427,20 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         Shell.current?.run("window.musterAsk && musterAsk()")
     }
 
+    // A push about a plan that changed or was called off also wakes the app
+    // (open or not, unless it was swiped away): the plan's reminder waiting on
+    // this phone is moved or taken off, and the page, if it is up, fetches the group.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        Notices.changed(userInfo) {
+            DispatchQueue.main.async {
+                App.woke()
+                completionHandler(.newData)
+            }
+        }
+    }
+
     // A reminder that comes due while the app is open still shows, and so does a
-    // pushed New plans notification, which also has the page fetch the group now.
+    // pushed notification about a plan, which also has the page fetch the group now.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         if notification.request.trigger is UNPushNotificationTrigger {
             DispatchQueue.main.async { App.woke() }

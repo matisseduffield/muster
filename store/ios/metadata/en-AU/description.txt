@@ -9,7 +9,7 @@ Plans
 Anyone in the group can make a plan: what's on, the evening, a start time, and, if you like, a place and a note. Everyone answers Going, Maybe or Can't. Going but running late? Pick the time you'll get there. A place opens in Maps, and Add to calendar opens your calendar with the plan filled in, ready to save.
 
 Also
-- New plans, if you turn it on: a notification when someone in your group makes a plan
+- Plans, if you turn it on: a notification when someone in your group makes a plan, moves it or calls it off, and a reminder on the morning of each plan
 - A weekly reminder if you turn it on: Sunday at 6 pm, when you haven't answered for the week ahead in one of your groups
 - All your groups in one list, with how each week looks
 - Works without a connection. Changes are sent when it's back

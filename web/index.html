@@ -452,7 +452,7 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 <div id="app"></div>
 <div id="sheet"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="lib.js?v=7"></script>
+<script src="lib.js?v=8"></script>
 <!-- ios:cut -->
 <script>
 if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -557,8 +557,9 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   // The weekly reminder. The phone shows it by itself: on Sunday at 6 pm, for each
   // week ahead whose evenings you haven't all marked in one of your groups.
   const remindOn = () => !!ls.get('muster.remind', false);
-  // New plans: a notification when someone in one of your groups makes a plan.
-  // The server sends it, to the address this phone gives each group.
+  // Plans: a notification when someone in one of your groups makes a plan, moves
+  // it or calls it off (the server sends those, to the address this phone gives
+  // each group), and the phone's own reminder on the morning of each plan.
   const plansOn = () => !!ls.get('muster.plans', false);
   // Notifications were refused: only the phone's Settings can turn them back on.
   let blocked = false;
@@ -593,6 +594,9 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         if (open) items.push({ id: 'week-' + w, at: at.getTime(), title: 'Muster', body: 'Which evenings are you free this week?', open: '/g/' + open.g.id });
       }
     }
+    if (plansOn()) items.push(...L.planReminders(saved.map(g => { const c = ls.get('muster.g.' + g.id, null); return { id: g.id, me: g.me, state: c && c.state, hidden: hiddenIn(g.id) }; }), new Date()));
+    // Soonest first: an app that keeps only so many keeps the nearest.
+    items.sort((a, b) => a.at - b.at);
     const next = JSON.stringify(items);
     if (next === planned) return;
     planned = next;
@@ -675,13 +679,13 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   }
   /* ios:cut */
 
-  // The Android app's list of groups to look in when a new plan wakes it, sent
-  // when it changes. (The iPhone app is sent each plan whole, so needs no list.)
+  // The Android app's list of groups to look in when a push wakes it, and the plans
+  // to come in each as they stand, sent when it changes. (The iPhone app is sent each plan whole, so needs no list.)
   let watched = '';
   function sendWatch() {
     // The app hasn't said yet whether it can take pushes: nothing to tell it.
     if (pushKind() === null) return;
-    const groups = plansOn() && pushKind() ? L.watchList(saved.map(g => { const c = ls.get('muster.g.' + g.id, null); return { id: g.id, me: g.me, plans: c && c.state && c.state.plans2, hidden: hiddenIn(g.id) }; })) : [];
+    const groups = plansOn() && pushKind() ? L.watchList(saved.map(g => { const c = ls.get('muster.g.' + g.id, null); return { id: g.id, me: g.me, plans: c && c.state && c.state.plans2, hidden: hiddenIn(g.id) }; }), new Date()) : [];
     const next = JSON.stringify(groups);
     if (next === watched) return;
     watched = next;
@@ -1472,7 +1476,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         </section>
         ${/* ios:cut */!shell ? '' : /* ios:end */`<section class="card remind" aria-labelledby="rm-t"><div><h3 id="rm-t">Weekly reminder</h3><p>A notification every Sunday at 6 pm to mark your evenings for the week ahead.</p></div>
           <div class="seg" role="group" aria-labelledby="rm-t"><button class="on" data-act="remind" data-v="on" aria-pressed="${on}">On</button><button class="off" data-act="remind" data-v="off" aria-pressed="${!on}">Off</button></div></section>
-        ${card ? `<section class="card remind" aria-labelledby="np-t"><div><h3 id="np-t">New plans</h3><p>A notification when someone in one of your groups makes a plan.</p></div>
+        ${card ? `<section class="card remind" aria-labelledby="np-t"><div><h3 id="np-t">Plans</h3><p>A notification when a plan is made or changes, and a reminder on the day.</p></div>
           <div class="seg" role="group" aria-labelledby="np-t"><button class="on" data-act="plans" data-v="on" aria-pressed="${pl}"${card === 'ready' ? '' : ' disabled'}>On</button><button class="off" data-act="plans" data-v="off" aria-pressed="${!pl}">Off</button></div>
           ${card === 'ready' ? '' : `<p class="unable" role="status">Can't be turned on right now.</p>`}</section>` : ''}`}
       </div>
@@ -1753,7 +1757,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     scrap() {
       const sh = top();
       if (!sure('scrap:' + sh.id)) return renderSheet();
-      push({ t: 'plan', id: sh.id, deleted: true });
+      push({ t: 'plan', id: sh.id, deleted: true, by: G.me });
       buzz('tap');
       // Both the edit page and the plan under it go.
       const back = Math.min(2, ui.stack.length);

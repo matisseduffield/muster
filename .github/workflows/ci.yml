@@ -36,5 +36,5 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build and lint
-        run: ./gradlew :app:assembleGithubDebug :app:assemblePlayDebug :app:lintGithubDebug :app:lintPlayDebug
+      - name: Build, test and lint
+        run: ./gradlew :app:assembleGithubDebug :app:assemblePlayDebug :app:testGithubDebugUnitTest :app:lintGithubDebug :app:lintPlayDebug

@@ -9,6 +9,7 @@ Plans
 Anyone in the group can make a plan: what's on, the evening, a start time, and if you like a place and a note. Everyone answers Going, Maybe or Can't. Going but running late? Pick the time you'll get there. A place opens in your maps app, and Add to calendar opens your calendar app with the plan filled in, for you to check and save.
 
 Also
+- Plans, if you turn it on: a notification when someone makes a plan, moves it or calls it off, and a reminder on the day
 - A weekly reminder if you turn it on: Sunday at 6 pm, when you haven't marked every evening of the week ahead in one of your groups. Android may show it a little late
 - All your groups in one list, with how each week looks
 - Works without a connection. Changes are sent when it's back

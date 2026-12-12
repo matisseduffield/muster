@@ -6,7 +6,7 @@ options:
     iOS: "17.0"
 settings:
   base:
-    MARKETING_VERSION: "2.2.7"
+    MARKETING_VERSION: "2.2.8"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
@@ -40,6 +40,10 @@ targets:
           - UIInterfaceOrientationPortrait
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+        # A push about a plan that moved or was called off wakes the app for a
+        # moment, to move or take off that plan's reminder on this phone.
+        UIBackgroundModes:
+          - remote-notification
         CFBundleURLTypes:
           - CFBundleURLName: com.matisseduffield.muster
             CFBundleURLSchemes: [muster]

@@ -22,12 +22,15 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * New plans. When someone makes a plan, the server wakes this phone with a blank
- * push through Firebase (nothing in it: Google sees no group, plan or name). The
- * app then asks Muster itself for each group the page listed ("watch") and
- * writes a notification for each plan it hasn't seen (and not for plans by
- * people hidden in that group on this phone). The page gives each group
- * this phone's push address ("pushToken"); New plans off, it takes it back.
+ * Plans. When someone makes a plan, moves it or calls it off, the server wakes
+ * this phone with a blank push through Firebase (nothing in it: Google sees no
+ * group, plan or name). The app then asks Muster itself for each group the page
+ * listed ("watch") and writes a notification for each plan it hasn't seen (and
+ * not for plans by people hidden in that group on this phone), and for each plan
+ * to come that is no longer as the page last saw it: on another day or at
+ * another time, at a new place, or gone. The phone's own reminder for that plan
+ * (Reminders) moves or goes with it. The page gives each group this phone's push
+ * address ("pushToken"); switched off, it takes it back.
  *
  * Built without the four Firebase settings, Firebase never starts: there is no
  * address, the page is never answered, and nothing here does anything.
@@ -44,6 +47,8 @@ object Plans {
     private const val GROUPS = 20
     private const val SEEN = 100
     private const val HIDDEN = 40
+    // Plans to come kept per group, to tell a change by.
+    private const val COMING = 30
     private const val PER_WAKE = 3
     private const val DAY_MS = 24 * 60 * 60 * 1000L
     // Everything a wake does is over in this long, however slow the signal.
@@ -115,8 +120,9 @@ object Plans {
 
     /**
      * The page's list replaces the stored one: up to 20 groups, each with me,
-     * the plans it knows (up to 100) and the people hidden there. Plans notified
-     * here that the page hasn't fetched yet stay seen, so none notifies twice.
+     * the plans it knows (up to 100), the people hidden there, and the plans to
+     * come as they stand (up to 30). Plans notified here that the page hasn't
+     * fetched yet stay seen, so none notifies twice.
      */
     fun watch(context: Context, groups: JSONArray) = synchronized(this) {
         val old = load(context).associateBy { it.id }
@@ -128,7 +134,7 @@ object Plans {
             if (!ID.matches(id) || !ID.matches(me) || kept.any { it.id == id }) continue
             val seen = ids(g.optJSONArray("seen"))
             val had = old[id]?.takeIf { it.me == me }?.seen.orEmpty().filter { it !in seen }
-            kept += Watched(id, me, (seen + had).takeLast(SEEN), ids(g.optJSONArray("hide")).take(HIDDEN))
+            kept += Watched(id, me, (seen + had).takeLast(SEEN), ids(g.optJSONArray("hide")).take(HIDDEN), coming(g.optJSONArray("plans")))
         }
         save(context, kept)
     }
@@ -148,10 +154,10 @@ object Plans {
         val pool = Executors.newFixedThreadPool(minOf(FETCHERS, groups.size))
         val asked = groups.map { g -> g to pool.submit<JSONObject?> { fetch(g.id, until) } }
         val shown = mutableMapOf<String, MutableList<String>>()
+        val changed = mutableMapOf<String, List<Change>>()
         var count = 0
         try {
             for ((g, answer) in asked) {
-                if (count >= PER_WAKE) break
                 val left = until - System.currentTimeMillis()
                 if (left <= 0) break
                 val state = runCatching { answer.get(left, TimeUnit.MILLISECONDS) }.getOrNull() ?: continue
@@ -162,16 +168,78 @@ object Plans {
                         shown.getOrPut(g.id) { mutableListOf() } += plan
                     }
                 }
+                val news = changes(state, g)
+                if (news.isEmpty()) continue
+                changed[g.id] = news
+                for (c in news) {
+                    // The phone's own reminder follows the plan, said or not.
+                    if (c.kind == "off") Reminders.planGone(context, c.id)
+                    else if (c.kind == "moved") Reminders.planMoved(context, c.id, c.day, c.mins)
+                    // A plan that is off has nothing to open but its group.
+                    if (c.title != null && c.body != null && count < PER_WAKE && show(context, g.id, c.id, c.title, c.body, c.kind != "off")) count++
+                }
             }
         } finally {
             // Whatever is still on its way is given up.
             pool.shutdownNow()
         }
-        if (shown.isEmpty()) return
-        // Read again: the page may have sent a new list meanwhile.
+        if (shown.isEmpty() && changed.isEmpty()) return
+        // Read again: the page may have sent a new list meanwhile. Each change is kept
+        // as the plan now stands, so it is told once.
         synchronized(this) {
-            save(context, load(context).map { w -> shown[w.id]?.let { w.copy(seen = (w.seen + it).takeLast(SEEN)) } ?: w })
+            save(context, load(context).map { w ->
+                val news = changed[w.id].orEmpty().associateBy { it.id }
+                w.copy(
+                    seen = (w.seen + shown[w.id].orEmpty()).takeLast(SEEN),
+                    plans = w.plans.mapNotNull { k ->
+                        val c = news[k.id]
+                        when {
+                            c == null -> k
+                            c.kind == "off" -> null
+                            else -> k.copy(day = c.day, mins = c.mins, place = c.place)
+                        }
+                    },
+                )
+            })
         }
+    }
+
+    /**
+     * The plans to come that are no longer as the page last saw them: gone from
+     * the group ("off"), on another day or at another time ("moved"), or at a new
+     * place ("place"). Each has words only when it is news to this person: not a
+     * plan of their own (they changed it), not one by someone hidden here, not
+     * one called off that they had said they can't make, and not one now on a
+     * day gone by.
+     */
+    private fun changes(state: JSONObject, g: Watched): List<Change> {
+        if (g.plans.isEmpty()) return emptyList()
+        val plans = state.optJSONArray("plans2") ?: return emptyList()
+        val today = LocalDateTime.now().minusHours(5).toLocalDate().toString()
+        val names = mutableMapOf<String, String>()
+        state.optJSONArray("members")?.let { m ->
+            for (i in 0 until m.length()) m.optJSONObject(i)?.let { names[it.optString("id")] = it.optString("name") }
+        }
+        val now = mutableMapOf<String, JSONObject>()
+        for (i in 0 until plans.length()) plans.optJSONObject(i)?.let { now[it.optString("id")] = it }
+        val out = mutableListOf<Change>()
+        for (k in g.plans) {
+            if (k.day < today) continue
+            val p = now[k.id]
+            val day = p?.optString("day") ?: k.day
+            val mins = p?.optInt("mins", -1) ?: k.mins
+            val place = p?.optString("place") ?: k.place
+            val kind = when {
+                p == null -> "off"
+                day != k.day || mins != k.mins -> "moved"
+                place.isNotEmpty() && place != k.place -> "place"
+                else -> continue
+            }
+            val tell = k.by != g.me && k.by !in g.hide && !(kind == "off" && k.out) && day >= today
+            val body = if (tell) PlanWords.changeBody(kind, p?.optString("text") ?: k.text, day, mins) else null
+            out += Change(k.id, kind, day, mins, place, body?.let { PlanWords.changeTitle(kind, names[k.by]) }, body)
+        }
+        return out
     }
 
     /**
@@ -235,7 +303,8 @@ object Plans {
         }
     }.getOrNull()
 
-    private fun show(context: Context, group: String, plan: String, title: String, body: String): Boolean {
+    /** One notification per plan: what is said of a plan later takes the place of what was said before. */
+    fun show(context: Context, group: String, plan: String, title: String, body: String, toPlan: Boolean = true): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.plans_channel), NotificationManager.IMPORTANCE_HIGH),
@@ -245,7 +314,7 @@ object Plans {
             context, id,
             Intent(context, MainActivity::class.java)
                 .putExtra(Reminders.EXTRA_OPEN, "/g/$group")
-                .putExtra(EXTRA_PLAN, plan)
+                .apply { if (toPlan) putExtra(EXTRA_PLAN, plan) }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -260,7 +329,27 @@ object Plans {
         return runCatching { manager.notify(id, notice) }.isSuccess
     }
 
-    private data class Watched(val id: String, val me: String, val seen: List<String>, val hide: List<String> = emptyList())
+    private data class Watched(val id: String, val me: String, val seen: List<String>, val hide: List<String> = emptyList(), val plans: List<Known> = emptyList())
+
+    /** A plan to come, as the page last saw it. out: its person has said they can't make it. */
+    private data class Known(val id: String, val day: String, val mins: Int, val place: String, val text: String, val by: String, val out: Boolean)
+
+    /** What became of one: its day, time and place now, and the words if it is to be said. */
+    private data class Change(val id: String, val kind: String, val day: String, val mins: Int, val place: String, val title: String?, val body: String?)
+
+    private fun coming(list: JSONArray?): List<Known> {
+        if (list == null) return emptyList()
+        val out = mutableListOf<Known>()
+        for (i in 0 until list.length()) {
+            if (out.size >= COMING) break
+            val o = list.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            val mins = o.optInt("mins", -1)
+            if (!ID.matches(id) || PlanWords.day(o.optString("day")) == null || mins !in 0..1439 || out.any { it.id == id }) continue
+            out += Known(id, o.optString("day"), mins, o.optString("place").take(80), o.optString("text").take(80), o.optString("by"), o.optBoolean("out"))
+        }
+        return out
+    }
 
     private fun ids(list: JSONArray?): List<String> {
         if (list == null) return emptyList()
@@ -275,16 +364,26 @@ object Plans {
         val all = JSONArray(prefs(context).getString("watch", "[]"))
         (0 until all.length()).mapNotNull { i ->
             val o = all.optJSONObject(i) ?: return@mapNotNull null
-            Watched(o.optString("id"), o.optString("me"), ids(o.optJSONArray("seen")), ids(o.optJSONArray("hide")).take(HIDDEN))
+            Watched(o.optString("id"), o.optString("me"), ids(o.optJSONArray("seen")), ids(o.optJSONArray("hide")).take(HIDDEN), coming(o.optJSONArray("plans")))
         }.filter { ID.matches(it.id) && ID.matches(it.me) }
     }.getOrDefault(emptyList())
 
     private fun save(context: Context, list: List<Watched>) = prefs(context).edit {
-        putString("watch", JSONArray(list.map { JSONObject().put("id", it.id).put("me", it.me).put("seen", JSONArray(it.seen)).put("hide", JSONArray(it.hide)) }).toString())
+        putString(
+            "watch",
+            JSONArray(
+                list.map { w ->
+                    JSONObject().put("id", w.id).put("me", w.me).put("seen", JSONArray(w.seen)).put("hide", JSONArray(w.hide)).put(
+                        "plans",
+                        JSONArray(w.plans.map { JSONObject().put("id", it.id).put("day", it.day).put("mins", it.mins).put("place", it.place).put("text", it.text).put("by", it.by).put("out", it.out) }),
+                    )
+                },
+            ).toString(),
+        )
     }
 }
 
-/** Firebase's side: a new address, or the blank push that says there is a new plan somewhere. */
+/** Firebase's side: a new address, or the blank push that says a plan somewhere is new, changed or off. */
 class PlanMessages : FirebaseMessagingService() {
     // Firebase 26 says a new address with onRegistered and keeps onNewToken for
     // older ways in; either one goes to the page (the same address twice changes nothing).

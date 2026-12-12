@@ -405,11 +405,67 @@ test('the list the Android app looks in: up to 20 groups, the newest 100 plans e
   assert.equal(list[0].seen.length, 100);
   assert.equal(list[0].seen[0], 'p30');
   assert.equal(list[0].seen[99], 'p129');
-  assert.deepEqual(list[1], { id: 'g1', me: 'm1', seen: [], hide: [] });
+  assert.deepEqual(list[1], { id: 'g1', me: 'm1', seen: [], hide: [], plans: [] });
   // No copy of a group yet: no plans known.
-  assert.deepEqual(L.watchList([{ id: 'g', me: 'm', plans: null }]), [{ id: 'g', me: 'm', seen: [], hide: [] }]);
+  assert.deepEqual(L.watchList([{ id: 'g', me: 'm', plans: null }]), [{ id: 'g', me: 'm', seen: [], hide: [], plans: [] }]);
   // People hidden in a group go with it, so their plans never notify; never me.
   assert.deepEqual(L.watchList([{ id: 'g', me: 'm', plans: [], hidden: ['a', 'm', 'b'] }])[0].hide, ['a', 'b']);
+});
+
+test('the list also holds the plans to come as they stand, so the Android app can tell a change', () => {
+  const now = at(2026, 12, 11, 15);
+  const plans = [
+    { id: 'late', day: '2026-12-19', mins: 1140, text: 'Later', by: 'a', rsvp: {} },
+    { id: 'gone', day: '2026-12-10', mins: 1140, text: 'Yesterday', by: 'a', rsvp: {} },
+    { id: 'soon', day: '2026-12-11', mins: 1170, text: 'Tonight', place: 'The Crown', by: 'a', rsvp: { m: 'out' } },
+    { id: 'hid', day: '2026-12-12', mins: 600, text: 'Hidden', by: 'h', rsvp: {} },
+  ];
+  const [g] = L.watchList([{ id: 'g', me: 'm', plans, hidden: ['h'] }], now);
+  assert.deepEqual(g.plans, [
+    { id: 'soon', day: '2026-12-11', mins: 1170, place: 'The Crown', text: 'Tonight', by: 'a', out: true },
+    { id: 'late', day: '2026-12-19', mins: 1140, place: '', text: 'Later', by: 'a', out: false },
+  ]);
+  assert.equal(g.seen.length, 4);
+  // The soonest 30.
+  const many = Array.from({ length: 40 }, (_, i) => ({ id: 'p' + i, day: L.addDays('2026-12-11', 40 - i), mins: 600, text: 'P', by: 'a' }));
+  const kept = L.watchList([{ id: 'g', me: 'm', plans: many }], now)[0].plans;
+  assert.equal(kept.length, 30);
+  assert.equal(kept[0].id, 'p39');
+  // Until 5 in the morning it is still yesterday evening: last night's plan is still to come.
+  assert.equal(L.watchList([{ id: 'g', me: 'm', plans }], at(2026, 12, 11, 4))[0].plans[0].id, 'gone');
+});
+
+test('a reminder on the day of a plan: 9 in the morning, or two hours before an early one', () => {
+  const when = (day, mins) => new Date(L.remindAt({ day, mins }));
+  assert.deepEqual(when('2026-12-12', 1140), at(2026, 12, 12, 9));
+  assert.deepEqual(when('2026-12-12', 660), at(2026, 12, 12, 9));
+  assert.deepEqual(when('2026-12-12', 659), at(2026, 12, 12, 8, 59));
+  assert.deepEqual(when('2026-12-12', 420), at(2026, 12, 12, 5));
+  assert.deepEqual(when('2026-12-12', 60), at(2026, 12, 12, 0));
+  // The day the clocks go forward (2 am becomes 3 am) is still 9 that morning.
+  assert.deepEqual(when('2026-10-04', 1140), at(2026, 10, 4, 9));
+
+  const now = at(2026, 12, 11, 15);
+  const state = (plans2, names = ['m', 'a', 'h']) => group(names, {}, plans2);
+  const g1 = { id: 'G1', me: 'm', hidden: ['h'], state: state([
+    { id: 'p1', day: '2026-12-13', mins: 1140, text: 'Dinner', place: "Nonna's", by: 'a', rsvp: { m: 'in' } },
+    { id: 'p2', day: '2026-12-12', mins: 600, text: 'Run', place: '', by: 'm', rsvp: {} },
+    { id: 'p3', day: '2026-12-12', mins: 1200, text: 'Not for me', by: 'a', rsvp: { m: 'out' } },
+    { id: 'p4', day: '2026-12-12', mins: 1200, text: 'Hidden', by: 'h', rsvp: {} },
+    // Today's: its morning has gone, so nothing.
+    { id: 'p5', day: '2026-12-11', mins: 1200, text: 'Tonight', by: 'a', rsvp: { m: 'in' } },
+    { id: 'p6', day: '2026-12-14', mins: 1230, text: 'Maybe', place: 'Pub', by: 'a', rsvp: { m: 'maybe' } },
+  ]) };
+  const g2 = { id: 'G2', me: 'x', state: state([{ id: 'q1', day: '2026-12-12', mins: 1140, text: 'Other group', by: 'a', rsvp: {} }], ['x', 'a']) };
+  assert.deepEqual(L.planReminders([g1, g2, { id: 'G3', me: 'm', state: null }, { id: 'G4', me: null, state: state([]) }], now), [
+    { id: 'plan-p2', at: at(2026, 12, 12, 8).getTime(), title: 'Run', body: 'Today at 10 am. Can you make it?', open: '/g/G1', plan: 'p2' },
+    { id: 'plan-q1', at: at(2026, 12, 12, 9).getTime(), title: 'Other group', body: 'Today at 7 pm. Can you make it?', open: '/g/G2', plan: 'q1' },
+    { id: 'plan-p1', at: at(2026, 12, 13, 9).getTime(), title: 'Dinner', body: "Today at 7 pm, Nonna's", open: '/g/G1', plan: 'p1' },
+    { id: 'plan-p6', at: at(2026, 12, 14, 9).getTime(), title: 'Maybe', body: 'Today at 8:30 pm, Pub', open: '/g/G1', plan: 'p6' },
+  ]);
+  // Before 9 on the day it is still to come; and only the soonest few are kept.
+  assert.equal(L.planReminders([g1], at(2026, 12, 11, 8))[0].id, 'plan-p5');
+  assert.equal(L.planReminders([g1, g2], now, 2).length, 2);
 });
 
 test('the New plans card is there wherever the app takes pushes, whatever the server says', () => {
