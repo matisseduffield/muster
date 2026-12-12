@@ -1,6 +1,4 @@
 What's new:
 - A reminder on the morning of a plan.
-- A notification when a plan moves to another day or time, or is called off.
-- The Sunday reminder now opens the week it asks about.
-- Fixed: starting a second group could rename your first one.
-- Long plan names now show in full, and other small fixes.
+- A notification when a plan moves or is called off.
+- Bug fixes and improvements.
