@@ -17,6 +17,7 @@ the best night to pick.
   time they will get there if it is later than the start. A place opens in Maps.
 - One look, dark, with one accent. The first run is a short animated welcome.
 - A weekly reminder on the phone apps: Sunday at 6 pm, to mark the week ahead.
+  A tap on it opens Your evenings on that week.
 - Plans, on the phone apps: a notification when someone in one of your groups
   makes a plan, moves it to another day or time, gives it a new place or calls it
   off (not to whoever did it; a plan called off is not told to anyone who had said

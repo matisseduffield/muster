@@ -1,3 +1,4 @@
 What's new:
 - A reminder on the morning of a plan.
-- A notification when a plan moves to another day or time, or is called off.
+- A notification when a plan moves or is called off.
+- Bug fixes and improvements.

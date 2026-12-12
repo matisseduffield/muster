@@ -223,11 +223,18 @@ class MainActivity : ComponentActivity() {
         val open = intent?.getStringExtra(Reminders.EXTRA_OPEN)
         if (open != null) {
             val plan = intent.getStringExtra(Plans.EXTRA_PLAN)
+            val week = intent.getStringExtra(Reminders.EXTRA_WEEK)
             intent.removeExtra(Reminders.EXTRA_OPEN)
             intent.removeExtra(Plans.EXTRA_PLAN)
+            intent.removeExtra(Reminders.EXTRA_WEEK)
             if (!Reminders.GROUP_PATH.matches(open)) return null
-            // A New plans notification opens its plan; the page shows the group if it's gone.
-            return if (plan != null && Plans.ID.matches(plan)) "$open?plan=$plan" else open
+            // A New plans notification opens its plan (the page shows the group if it's
+            // gone); the weekly reminder opens the evenings of the week it asked about.
+            return when {
+                plan != null && Plans.ID.matches(plan) -> "$open?plan=$plan"
+                week != null && Reminders.WEEK.matches(week) -> "$open?week=$week"
+                else -> open
+            }
         }
         if (intent?.action != Intent.ACTION_VIEW) return null
         val link = intent.data ?: return null

@@ -323,7 +323,9 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 /* A plan */
 .p-top { display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; padding: 6px 0 8px; }
 .p-when { font-size: 1rem; font-weight: 600; color: var(--accent); }
-.p-title { max-width: 100%; font-size: 2.25rem; font-weight: 600; line-height: 1.1; letter-spacing: -.025em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.p-title { max-width: 100%; font-size: 2.25rem; font-weight: 600; line-height: 1.1; letter-spacing: -.025em; overflow-wrap: anywhere; }
+/* Long words for a plan are set smaller, so the plan's own page always shows them whole. */
+.p-title.long { font-size: 1.625rem; line-height: 1.15; letter-spacing: -.02em; }
 .p-place { max-width: 100%; margin-top: 4px; font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
 .pill-link { position: relative; height: 34px; padding: 0 14px; border-radius: 17px; display: flex; align-items: center; background: var(--tint); color: var(--accent); font-size: .875rem; font-weight: 600; text-decoration: none; }
 .pill-link::after { content: ""; position: absolute; inset: -5px 0; }
@@ -361,6 +363,9 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 .timecard .step { width: 56px; height: 56px; padding: 0; border: 0; border-radius: 28px; flex: none; display: grid; place-items: center; background: var(--raised); color: var(--ink); touch-action: none; }
 .timecard .step:disabled { color: var(--line); }
 .tval { flex: 1; min-width: 0; text-align: center; font-size: 2.5rem; font-weight: 600; line-height: 1.1; letter-spacing: -.025em; white-space: nowrap; }
+/* On a narrow phone "10:30 pm" still fits between its buttons, with the phone's text set large too. */
+@media (max-width: 374px) { .tval { font-size: 2rem; } }
+@media (max-width: 339px) { .tval { font-size: 1.75rem; } }
 .details { position: relative; display: flex; flex-direction: column; }
 .details label { display: flex; align-items: center; gap: 14px; min-height: 62px; padding: 0 20px; }
 .details label > span { min-width: 52px; flex: none; font-size: .75rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
@@ -591,7 +596,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         at.setHours(18, 0, 0, 0);
         if (at.getTime() <= now) continue;
         const open = mine.find(x => L.eves(x.c.state, x.g.me, w).includes('-'));
-        if (open) items.push({ id: 'week-' + w, at: at.getTime(), title: 'Muster', body: 'Which evenings are you free this week?', open: '/g/' + open.g.id });
+        if (open) items.push({ id: 'week-' + w, at: at.getTime(), title: 'Muster', body: 'Which evenings are you free this week?', open: '/g/' + open.g.id, week: w });
       }
     }
     if (plansOn()) items.push(...L.planReminders(saved.map(g => { const c = ls.get('muster.g.' + g.id, null); return { id: g.id, me: g.me, state: c && c.state, hidden: hiddenIn(g.id) }; }), new Date()));
@@ -696,8 +701,21 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   // A tapped notification about a plan opens the plan's page, once its group is
   // here. A plan not here yet is looked for again after syncing; if it still
   // isn't (deleted, say), the group shows.
-  let wantPlan = null;
+  // A tapped weekly reminder opens Your evenings on the week it asked about (the
+  // one ahead, on a Sunday), so the answer is one tap away. A week that has gone
+  // by then just shows the group.
+  let wantPlan = null, wantWeek = null;
   function openWanted(synced) {
+    const k = wantWeek;
+    if (k && (!G || G.id !== k.g)) wantWeek = null;
+    else if (k && view === 'board') {
+      wantWeek = null;
+      const n = L.weeksApart(L.weekKey(new Date()), k.w);
+      if (L.mondayOf(k.w) === k.w && n >= 0 && n <= AHEAD && !ui.stack.length) {
+        ui.week = k.w; ui.sel = -1; render();
+        openSheet({ kind: 'evenings', w: k.w, marks: marksFor(k.w) });
+      }
+    } else if (k && synced) wantWeek = null;
     const w = wantPlan;
     if (!w) return;
     if (!G || G.id !== w.g) { wantPlan = null; return; }
@@ -715,7 +733,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     /* ios:cut */
     if (!shell) return;
     /* ios:end */
-    const s = { asked: ls.get('muster.asked', false), push: !!pushKind(), board: view === 'board', busy: !!(ui.stack.length || wantPlan || finishing), remind: remindOn(), plans: plansOn() };
+    const s = { asked: ls.get('muster.asked', false), push: !!pushKind(), board: view === 'board', busy: !!(ui.stack.length || wantPlan || wantWeek || finishing), remind: remindOn(), plans: plansOn() };
     if (!L.askNotices(s)) return;
     ls.set('muster.asked', true);
     openSheet({ kind: 'ask' });
@@ -867,10 +885,12 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       }
     } else {
       const id = m[1], s = saved.find(x => x.id === id), c = ls.get('muster.g.' + id, null);
-      // From a tapped notification: /g/<group>?plan=<plan>. The address keeps only the group.
+      // From a tapped notification: /g/<group>?plan=<plan>, or ?week=<its Monday> from the
+      // weekly reminder. The address keeps only the group.
       if (location.search) {
-        const p = new URLSearchParams(location.search).get('plan');
+        const q = new URLSearchParams(location.search), p = q.get('plan'), wk = q.get('week');
         wantPlan = p && /^[A-Za-z0-9_-]{22}$/.test(p) ? { g: id, p } : null;
+        wantWeek = !wantPlan && wk && /^\d{4}-\d{2}-\d{2}$/.test(wk) ? { g: id, w: wk } : null;
         history.replaceState(history.state, '', '/g/' + id);
       }
       G = { id, me: s ? s.me : null, state: c ? c.state : null, queue: c && c.queue ? c.queue : [] };
@@ -878,6 +898,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       sync();
     }
     shown = String(st().step || '');
+    settle();
     owe();
     render();
     renderSheet();
@@ -923,6 +944,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   let finishing = null;
   function finish(ask) {
     const fd = st().fd || 0;
+    made = null;
     finishing = { id: G.id, ask };
     if (fd) history.go(-fd);
     else { history.replaceState(null, '', '/g/' + G.id); onFinish(); }
@@ -1244,8 +1266,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     const free = sel >= 0 ? L.freeOn(s, w, sel) : [];
     const chips = [...free.filter(m => m.id !== G.me).sort(byName), ...free.filter(m => m.id === G.me)];
     const who = sel < 0 ? '' : `<div class="who" aria-live="polite">${chips.length ? `<span class="who-cap">Free on ${L.DAYS[sel]}</span><ul class="chips" style="margin:0;padding:0;list-style:none">${chips.map(m => `<li class="chip"><span>${m.id === G.me ? 'You' : esc(m.name)}</span></li>`).join('')}</ul>` : `<span class="who-cap">Nobody's free on ${L.DAYS[sel]}</span>`}</div>`;
-    // Home fits one screen: three plans at most, then "N more" shows the rest.
-    const allP = L.plansIn(s, w, now), allS = L.plansAfter(s, w), cap = ui.allPlans ? Infinity : 3;
+    // Home fits one screen: three plans at most, then "N more" shows the rest, however far ahead.
+    const allP = L.plansIn(s, w, now), allS = L.plansAfter(s, w, Infinity), cap = ui.allPlans ? Infinity : 3;
     const plans = allP.slice(0, cap), soon = allS.slice(0, Math.max(0, cap - plans.length)), more = allP.length + allS.length - plans.length - soon.length;
     const sub = G.offline ? `<span class="g-sub off">${G.queue.length ? 'Offline. Changes will send later' : 'Offline'}</span>` : `<span class="g-sub">${people(n)}</span>`;
     const main = n < 2 ? `<button class="cta" data-act="invite">Invite friends</button>`
@@ -1369,7 +1391,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   function agreeSheet() {
     return `<span class="grab" aria-hidden="true"></span><h2 class="bs-t" id="sh-t">Before you start</h2>
       <ul class="rules"><li>Everyone in a group sees each other's names, evenings and plans.</li><li>No offensive or abusive names or plans.</li><li>Groups, plans and people can be reported. Only whoever made a plan can delete it; we can remove groups and people who break these rules.</li></ul>
-      <div class="docs"><a class="link" href="https://teloone.au/apps/muster/terms/" rel="noreferrer">Terms of use</a><a class="link" href="https://teloone.au/apps/muster/privacy/" rel="noreferrer">Privacy policy</a></div>
+      <div class="docs"><a class="link" href="https://teloone.au/apps/muster/terms/" target="_blank" rel="noreferrer">Terms of use</a><a class="link" href="https://teloone.au/apps/muster/privacy/" target="_blank" rel="noreferrer">Privacy policy</a></div>
       <button class="cta" data-act="agree">I agree</button>`;
   }
 
@@ -1408,7 +1430,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       <div class="grow-1" style="gap:14px">
         <div class="p-top">
           <p class="p-when">${L.planWhen(p)}</p>
-          <h1 class="p-title">${esc(p.text)}</h1>
+          <h1 class="p-title${p.text.length > 36 ? ' long' : ''}">${esc(p.text)}</h1>
           ${p.place ? `<p class="p-place">${esc(p.place)}</p><a class="pill-link" href="${MAPS}${encodeURIComponent(p.place)}" target="_blank" rel="noreferrer">Open in Maps</a>` : ''}
           ${note || from ? `<p class="p-note">${note}${from}</p>` : ''}
         </div>
@@ -1451,8 +1473,6 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     </div>`;
   }
 
-  // A person: a disc with their initial, ringed by seven arcs for this week's evenings,
-  // Monday at the top and on round clockwise, green where they're free.
   // Someone's week as seven small pips: green on the evenings they're free.
   const pips = e => `<span class="pips" aria-hidden="true">${[...e].map(x => `<i${x === 'f' ? ' class="f"' : ''}></i>`).join('')}</span>`;
   function groupPage() {
@@ -1498,7 +1518,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   /* ios:end */
   function aboutPage() {
     const v = appVersion/* ios:cut */ || (WEB_VERSION.startsWith('__') ? '' : WEB_VERSION)/* ios:end */;
-    const row = (href, words, small = '') => `<a href="${href}" rel="noreferrer"><span>${words}${small ? `<small>${small}</small>` : ''}</span>${RIGHT20}</a>`;
+    const row = (href, words, small = '') => `<a href="${href}"${href.startsWith('https:') ? ' target="_blank"' : ''} rel="noreferrer"><span>${words}${small ? `<small>${small}</small>` : ''}</span>${RIGHT20}</a>`;
     return `<div class="screen">
       ${pageHead('About')}
       <div class="grow-1" style="margin-top:10px">
@@ -1585,14 +1605,21 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     // Opening never puts the cursor in a field, so the keyboard stays down.
     if (!same) nbox.focus({ preventScroll: true });
   }
+  // A screen, page or sheet has just opened or closed: for a moment taps are let go, so
+  // the second tap of a double tap never lands on whatever has appeared under the thumb
+  // (Post plan and then Make a plan, or Join and then I agree).
+  let settling = 0;
+  const settle = () => { settling = Date.now() + 300; };
   function openSheet(sh) {
     sh.from = focusKey(document.activeElement);
+    settle();
     ui.stack.push(sh); ui.confirm = null;
     history.pushState({ ...st(), sheet: ui.stack.length }, '');
     renderSheet();
   }
   function closeSheet() {
     if (!ui.stack.length) return;
+    settle();
     const sh = ui.stack.pop(); ui.confirm = null;
     keepEves([sh]);
     renderSheet();
@@ -1687,7 +1714,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
 
   const acts = {
     back() { if (st().fd) history.back(); else go('/', true); },
-    start() { agreeFirst(() => toStep(1)); },
+    start() { made = null; agreeFirst(() => toStep(1)); },
     havecode() { toStep('code'); },
     notnow() { joined(true); },
     home() { go('/', true); },
@@ -1695,7 +1722,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     // Your groups, from the name at the top.
     groups() { openSheet({ kind: 'groups' }); },
     open(d) { if (G && d.id === G.id) return closeSheet(); ui.stack = []; go('/g/' + d.id, true); },
-    newgroup() { ui.stack = []; history.replaceState({ step: 1, fd: 1 }, '', '/'); path = location.pathname; route(); },
+    newgroup() { made = null; ui.stack = []; history.replaceState({ step: 1, fd: 1 }, '', '/'); path = location.pathname; route(); },
     newcode() { ui.stack = []; history.replaceState({ step: 'code', fd: 1 }, '', '/'); path = location.pathname; route(); },
     about() { if (top() && top().kind === 'groups') { ui.stack.pop(); history.replaceState({ ...st(), sheet: ui.stack.length + 1 }, ''); ui.stack.push({ kind: 'about' }); renderSheet(); } else openSheet({ kind: 'about' }); },
     close() { closeSheet(); },
@@ -1967,6 +1994,9 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       closeSheet(); render();
     },
   };
+  // The group this run through Start a group has made, so Back from its code and on again
+  // renames it rather than making another. Forgotten when the run ends or a new one starts:
+  // the next group started is a new group, never the last one under a new name.
   let made = null;
 
   // The time's buttons run on while held.
@@ -1986,6 +2016,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-act="time"]')) e.preventDefault(); });
 
   document.addEventListener('click', e => {
+    if (Date.now() < settling) { e.preventDefault(); return; }
     // A report: the email opens, and the sheet that asked goes.
     const mail = e.target.closest('a[data-mail]');
     if (mail) {
@@ -2078,6 +2109,9 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     window.musterAsk = () => tell({ type: 'hello' });
   }
 
+  // Loaded again where a page or sheet was open: nothing is open now, so this entry
+  // of the history is the group again and Back closes the next thing opened, first time.
+  if (st().sheet) history.replaceState({ ...st(), sheet: 0 }, '');
   route();
 })();
 </script>

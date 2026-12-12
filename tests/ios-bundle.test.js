@@ -179,7 +179,15 @@ test('New plans opens its plan on both phones, by the same route as a reminder',
   assert.match(app, /notification\["plan"\]/);
   assert.match(app, /\?plan=/);
   assert.match(kotlin, /\?plan=/);
-  assert.match(read(WEB, 'index.html'), /new URLSearchParams\(location\.search\)\.get\('plan'\)/);
+  const page = read(WEB, 'index.html');
+  assert.match(page, /q = new URLSearchParams\(location\.search\), p = q\.get\('plan'\), wk = q\.get\('week'\)/);
+  // The weekly reminder goes the same way with its week, and opens that week's evenings.
+  assert.match(page, /open: '\/g\/' \+ open\.g\.id, week: w \}/);
+  assert.match(app, /notification\["week"\]/);
+  assert.match(app, /\?week=/);
+  assert.match(kotlin, /\?week=\$week/);
+  assert.match(read(ROOT, 'ios/Shell/Shell.swift'), /content\.userInfo\["week"\] = week/);
+  assert.match(read(ROOT, 'app/src/main/java/com/matisseduffield/muster/Reminders.kt'), /putExtra\(EXTRA_WEEK, it\)/);
   // The push entitlement is asked for, so the release check holds the signed app to it.
   assert.match(read(ROOT, 'ios/project.yml'), /aps-environment: production/);
 });
@@ -322,8 +330,8 @@ test('hide, report and the agreement are in every copy of the page', () => {
     assert.match(page, /'Tap again to remove' : 'Remove from group'/);
     assert.match(page, /Report this group/);
     // The agreement links the terms and the privacy policy the About page links.
-    assert.match(page, /<a class="link" href="https:\/\/teloone\.au\/apps\/muster\/terms\/" rel="noreferrer">Terms of use<\/a>/);
-    assert.match(page, /<a class="link" href="https:\/\/teloone\.au\/apps\/muster\/privacy\/" rel="noreferrer">Privacy policy<\/a>/);
+    assert.match(page, /<a class="link" href="https:\/\/teloone\.au\/apps\/muster\/terms\/" target="_blank" rel="noreferrer">Terms of use<\/a>/);
+    assert.match(page, /<a class="link" href="https:\/\/teloone\.au\/apps\/muster\/privacy\/" target="_blank" rel="noreferrer">Privacy policy<\/a>/);
     // Hidden people are kept on the phone, and go with its address so their plans never notify it.
     assert.match(page, /ls\.set\('muster\.hidden', all\)/);
     assert.match(page, /hide: hiddenIn\(g\.id\) \}\)\);/);
