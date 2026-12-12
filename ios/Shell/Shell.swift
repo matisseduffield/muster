@@ -341,8 +341,9 @@ enum Notices {
         }
     }
 
-    /// Swaps everything waiting for these: [{ id, at (ms), title, body, open, plan? }].
-    /// One with a plan is that plan's reminder ("plan-<id>") and opens it.
+    /// Swaps everything waiting for these: [{ id, at (ms), title, body, open, plan?, week? }].
+    /// One with a plan is that plan's reminder ("plan-<id>") and opens it; the weekly
+    /// reminder carries its week (a Monday) and opens that week's evenings.
     /// iOS keeps at most 64 per app, so only the soonest go in.
     static func replace(_ items: [[String: Any]], limit: Int = 60) {
         let center = UNUserNotificationCenter.current()
@@ -363,6 +364,7 @@ enum Notices {
             if let open = item["open"] as? String {
                 content.userInfo = ["open": open]
                 if let plan = item["plan"] as? String { content.userInfo["plan"] = plan }
+                if let week = item["week"] as? String { content.userInfo["week"] = week }
             }
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: Date(timeIntervalSince1970: at / 1000))
             let id = item["id"] as? String ?? String(Int(at))

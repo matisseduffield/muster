@@ -279,6 +279,10 @@ test("a group's link and a code's link are previewed with the group's name", asy
     assert.equal(ogTitle(await page(`/j/${code}`)), 'Join Tom &amp; &quot;the&quot; &lt;crew&gt; on Muster');
     assert.equal(ogTitle(await page(`/g/${G}`)), 'Tom &amp; &quot;the&quot; &lt;crew&gt;: when are you free?');
     assert.equal(ogTitle(await page(`/g/${G2}`)), 'Muster', 'no such group');
+    // A stroke on the end is the same link, not a page that isn't there.
+    assert.equal(ogTitle(await page(`/g/${G}/`)), 'Tom &amp; &quot;the&quot; &lt;crew&gt;: when are you free?');
+    assert.equal(ogTitle(await page(`/j/${code}/`)), 'Join Tom &amp; &quot;the&quot; &lt;crew&gt; on Muster');
+    assert.equal((await worker.fetch(new Request(`https://x.test/g/${G}/more`), env)).status, 404);
     assert.match(await page(`/j/${code}`), /og:image" content="https:\/\/muster\.teloone\.au\/icons\/share\.png"/);
   });
 });

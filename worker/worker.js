@@ -987,7 +987,8 @@ async function notify(env, id, fresh, edits = []) {
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', woff2: 'font/woff2', svg: 'image/svg+xml', png: 'image/png' };
 async function serveWeb(path, search = '', env, request) {
   let file = path.replace(/^\/+/, '');
-  const link = file.match(/^([gj])\/([^/]+)$/);
+  // A link with a stroke after it (some chat apps add one) is the same link.
+  const link = file.match(/^([gj])\/([^/]+)\/?$/);
   if (!file || link) file = 'index.html';
   if (!/^[a-z0-9-]+(\/[a-z0-9-]+)*\.(html|js|json|woff2|svg|png)$/.test(file)) return fail(404, 'Not found');
   const version = /^\?v=\d+$/.test(search) ? search : '';

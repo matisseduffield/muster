@@ -17,7 +17,8 @@ import org.json.JSONObject
  * The Sunday reminder, and the reminder on the day of a plan. The page works
  * out which weeks still want an answer and which plans are coming, and hands
  * over one notice for each ("notify"); the phone shows each at its time. No
- * server is involved. One alarm is kept, for the earliest notice; when it
+ * server is involved. A weekly notice carries its week ("week"), and a tap on
+ * it opens that week's evenings. One alarm is kept, for the earliest notice; when it
  * rings, what's due is shown and the next is set.
  *
  * A plan's notice carries its plan ("plan"): it shows as plans do and opens
@@ -29,7 +30,10 @@ object Reminders {
     // Kept from the weekend-only app so a person's settings for it carry over.
     private const val CHANNEL = "weekend"
     const val EXTRA_OPEN = "open"
+    const val EXTRA_WEEK = "week"
     val GROUP_PATH = Regex("^/g/[A-Za-z0-9_-]{22}$")
+    // The week a weekly notice asks about, as its Monday: a tap opens that week's evenings.
+    val WEEK = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 
     // A notice this late is about a week that's well under way.
     private const val STALE_MS = 3 * 24 * 60 * 60 * 1000L
@@ -59,6 +63,7 @@ object Reminders {
                 .put("body", o.optString("body").take(160))
                 .put("open", open)
             o.optString("plan").takeIf { Plans.ID.matches(it) }?.let { item.put("plan", it) }
+            o.optString("week").takeIf { WEEK.matches(it) }?.let { item.put("week", it) }
             kept.put(item)
         }
         save(context, kept)
@@ -156,6 +161,7 @@ object Reminders {
             context, id,
             Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_OPEN, item.optString("open"))
+                .apply { item.optString("week").takeIf { WEEK.matches(it) }?.let { putExtra(EXTRA_WEEK, it) } }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

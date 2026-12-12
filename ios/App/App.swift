@@ -118,12 +118,15 @@ enum App {
 
     /// A tapped reminder opens the group it was about; a tapped New plans
     /// notification opens its plan in that group (the page shows the group
-    /// if the plan isn't there).
+    /// if the plan isn't there), and the weekly reminder the evenings of the
+    /// week it asked about.
     static func opened(notification: [AnyHashable: Any]) {
         guard let path = notification["open"] as? String,
               path.range(of: "^/g/[A-Za-z0-9_-]{22}$", options: .regularExpression) != nil else { return }
         if let plan = notification["plan"] as? String, plan.range(of: "^[A-Za-z0-9_-]{22}$", options: .regularExpression) != nil {
             Shell.current?.show(path + "?plan=" + plan)
+        } else if let week = notification["week"] as? String, week.range(of: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", options: .regularExpression) != nil {
+            Shell.current?.show(path + "?week=" + week)
         } else {
             Shell.current?.show(path)
         }
