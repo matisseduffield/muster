@@ -145,6 +145,33 @@
     end.setHours(end.getHours() + 3);
     return { start, end };
   }
+  // The phone's own reminder on the day of a plan: at 9 in the morning, or two hours
+  // before a plan that starts before 11 (never before the day itself). The apps move a
+  // reminder by the same rule when a plan moves while the page is away.
+  function remindAt(p) {
+    const at = parse(p.day), m = p.mins >= 660 ? 540 : Math.max(0, p.mins - 120);
+    at.setHours(Math.floor(m / 60), m % 60, 0, 0);
+    return at.getTime();
+  }
+  // Those reminders, soonest first, for the plans still to come in every group here
+  // ([{ id, me, state, hidden }]): not ones I've said I can't make, nor ones by someone
+  // hidden. The plan is the title; under it "Today at 7 pm", the place if it has one,
+  // and the question for someone who hasn't answered. A tap opens the plan.
+  function planReminders(groups, now, max = 8) {
+    const out = [];
+    for (const g of groups) {
+      if (!g || !g.me || !g.state) continue;
+      for (const p of (withoutHidden(g.state, g.hidden, g.me).plans2 || [])) {
+        const mine = (p.rsvp || {})[g.me];
+        if (mine === 'out' || typeof p.day !== 'string' || !Number.isInteger(p.mins) || !p.text) continue;
+        const at = remindAt(p);
+        if (!(at > now.getTime())) continue;
+        out.push({ id: 'plan-' + p.id, at, title: p.text, body: `Today at ${clock(p.mins, true)}${p.place ? ', ' + p.place : ''}${mine ? '' : '. Can you make it?'}`, open: '/g/' + g.id, plan: p.id });
+      }
+    }
+    return out.sort((a, b) => a.at - b.at).slice(0, max);
+  }
+
   /* ios:cut */
   // The same plan as a calendar file, in the phone's own time zone. (For the
   // website, which has no calendar sheet to open.)
@@ -276,9 +303,20 @@
 
   // The groups the Android app looks in when a new plan wakes it, the plans the
   // page knows of already in each (the newest 100), so only new ones notify, and
-  // the people hidden there, whose plans never notify.
-  function watchList(rows) {
-    return rows.filter(r => r.me).slice(0, 20).map(r => ({ id: r.id, me: r.me, seen: (r.plans || []).map(p => p.id).slice(-100), hide: (r.hidden || []).filter(id => id !== r.me).slice(0, 40) }));
+  // the people hidden there, whose plans never notify. And the plans still to come
+  // as the page last saw them (the soonest 30: day, time, place, words, maker, and
+  // whether I've said I can't make it), so the app can tell when one has moved, has
+  // a new place or has been called off.
+  function watchList(rows, now) {
+    const from = now ? today(now) : '';
+    return rows.filter(r => r.me).slice(0, 20).map(r => {
+      const hide = (r.hidden || []).filter(id => id !== r.me).slice(0, 40);
+      const coming = sortPlans((r.plans || []).filter(p => from && p.day >= from && !hide.includes(p.by))).slice(0, 30);
+      return {
+        id: r.id, me: r.me, seen: (r.plans || []).map(p => p.id).slice(-100), hide,
+        plans: coming.map(p => ({ id: p.id, day: p.day, mins: p.mins, place: p.place || '', text: p.text, by: p.by, out: (p.rsvp || {})[r.me] === 'out' })),
+      };
+    });
   }
   /* ios:end */
 
@@ -331,5 +369,5 @@
     return state;
   }
 
-  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, plansAfter, sortPlans, replies, planTimes, pushKind, plansCard, withoutHidden, serverPush, groupTag, deviceReady, deviceOps, deviceDone, askNotices, /* ios:cut */planIcs, weeks, watchList, /* ios:end */liftBy, applyOp };
+  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, plansAfter, sortPlans, replies, planTimes, remindAt, planReminders, pushKind, plansCard, withoutHidden, serverPush, groupTag, deviceReady, deviceOps, deviceDone, askNotices, /* ios:cut */planIcs, weeks, watchList, /* ios:end */liftBy, applyOp };
 });

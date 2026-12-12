@@ -261,27 +261,144 @@ test('a new plan goes to everyone else, not its maker: Android blank, iPhone wit
   } finally { net.restore(); }
 });
 
-test('an edit, a re-send, a reply or a scrapped plan pushes nothing', async () => {
+test('new words or a new note, a re-send from an older app, or a reply pushes nothing', async () => {
   const net = fakeNet();
   try {
     const { start, post, settle } = await setup(secrets());
     await start();
     await post([dev(YOU, 'a', atok('y')), dev(YOU, 'i', itok('b'))]);
-    await post([{ t: 'plan', id: P, day: TUE, mins: 1140, text: 'Pub', by: ME }]);
+    await post([{ t: 'plan', id: P, day: SAT, mins: 1140, text: 'Pub', by: ME, place: 'The Crown' }]);
     await settle();
     const after = net.calls.length;
     assert.ok(after > 0);
-    await post([{ t: 'plan', id: P, day: TUE, mins: 1170, text: 'Pub quiz', by: ME }]);
+    await post([{ t: 'plan', id: P, day: SAT, mins: 1140, text: 'Pub quiz', by: ME, place: 'The Crown', note: 'Bring a pen' }]);
+    // The place taken off is not news either.
+    await post([{ t: 'plan', id: P, day: SAT, mins: 1140, text: 'Pub quiz', by: ME }]);
+    // An older app sends the plan by its slot: Saturday night, where it already is.
     await post([{ t: 'plan', id: P, w: W, i: 2, text: 'Pub quiz', by: ME }]);
     await post([{ t: 'rsvp', p: P, m: YOU, v: 'in' }, { t: 'mark', m: YOU, w: W, i: 0, v: 'f' }]);
-    await post([{ t: 'plan', id: P, deleted: true }]);
     // Made and scrapped in one batch: nothing to tell.
     await post([{ t: 'plan', id: Q, day: TUE, mins: 1140, text: 'Gone', by: ME }, { t: 'plan', id: Q, deleted: true }]);
     // A plan id another group already holds is not made here.
     await post([{ t: 'group', name: 'Other' }, { t: 'member', id: THEM, name: 'Kim' }, { t: 'plan', id: R, day: TUE, mins: 1140, text: 'Theirs', by: THEM }], G2);
     await post([{ t: 'plan', id: R, day: TUE, mins: 1140, text: 'Ours?', by: ME }]);
+    await post([{ t: 'plan', id: R, deleted: true, by: ME }]);
     await settle();
     assert.equal(net.calls.length, after);
+  } finally { net.restore(); }
+});
+
+test('a plan moved, given a new place or called off goes to everyone but whoever did it', async () => {
+  const net = fakeNet();
+  try {
+    const { start, post, settle } = await setup(secrets());
+    await start();
+    await post([{ t: 'member', id: THEM, name: 'Kim' }, dev(ME, 'a', atok('m')), dev(ME, 'i', itok('a')), dev(YOU, 'a', atok('y')), dev(YOU, 'i', itok('b')), dev(THEM, 'i', itok('c'))]);
+    await post([{ t: 'plan', id: P, day: TUE, mins: 1140, text: 'Pub', by: ME }]);
+    await settle();
+    let seen = net.calls.length;
+    const sent = () => {
+      const calls = net.calls.slice(seen);
+      seen = net.calls.length;
+      return {
+        fcm: calls.filter(c => c.url.startsWith('https://fcm.')).map(c => JSON.parse(c.init.body)),
+        apple: calls.filter(c => c.url.startsWith('https://api.push.apple.com/')).map(c => [c.url.slice(-64), JSON.parse(c.init.body)]).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
+      };
+    };
+    const blank = [{ message: { token: atok('y'), android: { priority: 'HIGH' }, data: { w: '1' } } }];
+    const SUN = L.addDays(W, 2);
+
+    // Another day and time: the new ones, and what the iPhone app needs to move its reminder.
+    await post([{ t: 'plan', id: P, day: SUN, mins: 1170, text: 'Pub', by: ME }]);
+    await settle();
+    let got = sent();
+    assert.deepEqual(got.fcm, blank);
+    let alert = { title: 'Sam changed a plan', body: `Pub, now ${said('Sunday', SUN)} at 7:30 pm.` };
+    assert.deepEqual(got.apple, [itok('b'), itok('c')].map(t => [t, { aps: { alert, sound: 'default', 'content-available': 1 }, open: '/g/' + G, plan: P, day: SUN, mins: 1170 }]));
+
+    // A new place: said, but never the place itself.
+    await post([{ t: 'plan', id: P, day: SUN, mins: 1170, text: 'Pub', by: ME, place: '12 Elm Street' }]);
+    await settle();
+    got = sent();
+    assert.deepEqual(got.fcm, blank);
+    alert = { title: 'Sam changed a plan', body: `Pub, ${said('Sunday', SUN)} at 7:30 pm. New place.` };
+    assert.deepEqual(got.apple, [itok('b'), itok('c')].map(t => [t, { aps: { alert, sound: 'default', 'content-available': 1 }, open: '/g/' + G, plan: P }]));
+    assert.ok(!JSON.stringify(got).includes('Elm'));
+
+    // Called off: not to Kim, who had said she can't come. The plan it opened is gone, so only the group opens.
+    await post([{ t: 'rsvp', p: P, m: THEM, v: 'out' }]);
+    await post([{ t: 'plan', id: P, deleted: true, by: ME }]);
+    await settle();
+    got = sent();
+    assert.deepEqual(got.fcm, blank);
+    alert = { title: 'Sam called off a plan', body: `Pub, ${said('Sunday', SUN)} at 7:30 pm.` };
+    assert.deepEqual(got.apple, [[itok('b'), { aps: { alert, sound: 'default', 'content-available': 1 }, open: '/g/' + G, gone: P }]]);
+
+    // Scrapped again, or edited after: nothing.
+    await post([{ t: 'plan', id: P, deleted: true, by: ME }, { t: 'plan', id: P, day: TUE, mins: 600, text: 'Pub', by: ME }]);
+    await settle();
+    assert.deepEqual(sent(), { fcm: [], apple: [] });
+  } finally { net.restore(); }
+});
+
+test('a change by someone else is told to the maker too; with nobody named, it is told to all', async () => {
+  const net = fakeNet();
+  try {
+    const { start, post, settle } = await setup(secrets({ google: false }));
+    await start();
+    await post([dev(ME, 'i', itok('a')), dev(YOU, 'i', itok('b'))]);
+    await post([{ t: 'plan', id: P, day: TUE, mins: 1140, text: 'Drinks!', by: ME }, { t: 'plan', id: Q, day: TUE, mins: 720, text: 'Lunch', by: ME }]);
+    await settle();
+    let seen = net.calls.length;
+    const sent = () => { const c = net.apple().slice(seen - net.google().length); seen = net.calls.length; return c.map(x => [x.url.slice(-64), JSON.parse(x.init.body).aps.alert]); };
+    // Alex moves Sam's plan: Sam hears, Alex doesn't. Words that end a sentence are followed by a new one.
+    await post([{ t: 'plan', id: P, day: TUE, mins: 1200, text: 'Drinks!', by: YOU }]);
+    await settle();
+    assert.deepEqual(sent(), [[itok('a'), { title: 'Alex changed a plan', body: `Drinks! Now ${said('Tuesday', TUE)} at 8 pm.` }]]);
+    // An older app scraps a plan without saying who: everyone hears, with no name.
+    await post([{ t: 'plan', id: Q, deleted: true }]);
+    await settle();
+    assert.deepEqual(sent().sort(), [itok('a'), itok('b')].map(t => [t, { title: 'A plan was called off', body: `Lunch, ${said('Tuesday', TUE)} at 12 pm.` }]));
+  } finally { net.restore(); }
+});
+
+test('changes are counted apart from new plans: three an hour each', async () => {
+  const net = fakeNet();
+  try {
+    const { start, post, settle, env } = await setup(secrets({ google: false }));
+    await start();
+    await post([dev(YOU, 'i', itok('b'))]);
+    for (const [k, pid] of [P, Q, R].entries()) await post([{ t: 'plan', id: pid, day: TUE, mins: 1140 + k, text: 'Plan ' + k, by: ME }]);
+    await settle();
+    assert.equal(net.apple().length, 3);
+    // Three new plans used up; three changes still go, a fourth does not.
+    for (const mins of [600, 660, 720, 780]) { await post([{ t: 'plan', id: P, day: TUE, mins, text: 'Plan 0', by: ME }]); await settle(); }
+    assert.equal(net.apple().length, 6);
+    assert.deepEqual(env.DB.raw.prepare('SELECT member_id, COUNT(*) AS n FROM pushes GROUP BY member_id ORDER BY member_id').all().map(r => [r.member_id, r.n]), [[ME, 3], [ME + '+', 3]]);
+  } finally { net.restore(); }
+});
+
+test('a plan already past is changed or called off without a word; a phone that hid its maker hears nothing', async () => {
+  const net = fakeNet();
+  try {
+    const { start, post, settle, env } = await setup(secrets({ google: false }));
+    await start();
+    await post([{ ...dev(YOU, 'i', itok('b')), hide: [ME] }]);
+    await post([{ t: 'plan', id: P, day: TUE, mins: 1140, text: 'Pub', by: ME }]);
+    await post([{ t: 'plan', id: P, day: TUE, mins: 1200, text: 'Pub', by: ME }]);
+    await post([{ t: 'plan', id: P, deleted: true, by: ME }]);
+    await settle();
+    assert.equal(net.apple().length, 0);
+    // Shown again, and a plan whose day has gone by.
+    await post([{ ...dev(YOU, 'i', itok('b')), hide: [] }]);
+    await post([{ t: 'plan', id: Q, day: TUE, mins: 1140, text: 'Old', by: ME }]);
+    await settle();
+    assert.equal(net.apple().length, 1);
+    const long = L.addDays(L.key(new Date()), -3);
+    env.DB.raw.prepare('UPDATE plan_more SET day = ? WHERE plan_id = ?').run(long, Q);
+    await post([{ t: 'plan', id: Q, deleted: true, by: ME }]);
+    await settle();
+    assert.equal(net.apple().length, 1);
   } finally { net.restore(); }
 });
 
@@ -308,8 +425,8 @@ test('the words: noon, half past, an older app plan, and a few plans at once', a
       [Q, `Trivia, ${said('Tuesday', TUE)} at 7:30 pm. Can you make it?`],
       [R, `Pub, ${said('Saturday', SAT)} at 7 pm. Can you make it?`],
     ]);
-    // The fourth was made, just not pushed; sent again it is an edit, so still nothing.
-    await post([{ t: 'plan', id: S, day: TUE, mins: 5, text: 'Late one', by: ME }]);
+    // The fourth was made, just not pushed; sent again it is an edit that moves nothing, so still nothing.
+    await post([{ t: 'plan', id: S, day: TUE, mins: 0, text: 'Late one!', by: ME }]);
     await settle();
     assert.equal(net.apple().length, 3);
     // Midnight, and just after (from someone else: Sam has had their three for the hour).

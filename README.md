@@ -17,8 +17,12 @@ the best night to pick.
   time they will get there if it is later than the start. A place opens in Maps.
 - One look, dark, with one accent. The first run is a short animated welcome.
 - A weekly reminder on the phone apps: Sunday at 6 pm, to mark the week ahead.
-- New plans, on the phone apps: a notification when someone in one of your groups
-  makes a plan; tapping it opens the plan. The page gives each group the phone's
+- Plans, on the phone apps: a notification when someone in one of your groups
+  makes a plan, moves it to another day or time, gives it a new place or calls it
+  off (not to whoever did it; a plan called off is not told to anyone who had said
+  they can't come), and the phone's own reminder at 9 on the morning of each plan
+  you haven't said no to (two hours before one that starts before 11). Tapping one
+  opens the plan. The page gives each group the phone's
   push address (a `device` op) and takes it back when switched off. iPhone gets
   the words from Apple's push service. Android gets a blank Firebase push and
   then fetches its groups and writes the words itself (`app/.../Plans.kt`), so

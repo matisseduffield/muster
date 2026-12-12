@@ -32,7 +32,8 @@
 //   { t: 'group', name }                      start the group, or rename it
 //   { t: 'member', id, name?, usual?, removed? }
 //   { t: 'mark', m, w, i, v }                 member m, week w (its Friday), slot i 0-4, v one of f m b -
-//   { t: 'plan', id, w, i, text, by, s? }     call a plan; { t: 'plan', id, deleted: true } scraps it.
+//   { t: 'plan', id, w, i, text, by, s? }     call a plan; { t: 'plan', id, deleted: true, by? } scraps it
+//                                             (by: who scrapped it, so their own phones are not told).
 //                                             s: its slots as bits when it runs over more than one
 //   { t: 'rsvp', p, m, v, s?, late? }         v: in | maybe | out | '' (no answer). s: the slots they can make, as bits.
 //                                             late: the time they'll get there, minutes after midnight
@@ -45,7 +46,8 @@
 //                                             hide: the members that phone has hidden in the group, whose
 //                                             new plans it is never sent (a list sent replaces the one kept;
 //                                             no list leaves the one kept as it was)
-// A new plan is pushed to the other members' phones once the batch is saved.
+// A new plan is pushed to the other members' phones once the batch is saved, and so
+// is a plan moved to another day or time, given a new place, or called off.
 // Android gets a blank wake-up and asks what is new; iPhone gets the words.
 // Schema in schema.sql.
 
@@ -81,11 +83,11 @@ const MAX_DEVICES = 5;
 // The most people one phone's list of hidden people in a group holds (a group holds 40).
 const MAX_HIDE = 40;
 const DEVICE_DAYS = 60;
-// At most this many new plans pushed from one batch, in at most this many requests
+// At most this many new plans pushed from one batch (and as many changed ones), in at most this many requests
 // (Google's token swap counts as one), well inside the free plan's 50 per request.
 const MAX_NEWS = 3;
 const PUSH_BUDGET = 40;
-// New plans pushed at most this often: per maker in an hour, per group in a day.
+// Plans (new, changed or called off) pushed at most this often: per person in an hour, per group in a day.
 const MAKER_PUSHES = 3;
 const GROUP_PUSHES = 10;
 // When the last push address was registered, so ones registered in the same moment still have an order.
@@ -455,7 +457,10 @@ async function applyOps(env, id, request, ctx) {
   const [g, mem, pl] = await db.batch([
     db.prepare('SELECT name FROM groups WHERE id = ?').bind(id),
     db.prepare('SELECT id, removed FROM members WHERE group_id = ?').bind(id),
-    db.prepare('SELECT id, deleted FROM plans WHERE group_id = ?').bind(id),
+    db.prepare(
+      'SELECT p.id, p.deleted, p.week, p.slot, x.day, x.mins, x.place FROM plans p ' +
+      'LEFT JOIN plan_more x ON x.plan_id = p.id AND x.group_id = p.group_id WHERE p.group_id = ?'
+    ).bind(id),
   ]);
   if (g.results.length && !g.results[0].name) return fail(404, 'No such group');
   let exists = g.results.length > 0;
@@ -467,6 +472,11 @@ async function applyOps(env, id, request, ctx) {
   // batch of their own, in order, after the rest: they change nothing in the group
   // (so no new version), and if they fail the rest is still saved.
   const fresh = [];
+  // Plans that were here before this batch and that it edits or scraps, each with who did
+  // it (when the change says, and they are in the group): told to the others if its day,
+  // time or place is different once the batch is saved, or it is gone.
+  const was = new Map(pl.results.filter(p => !p.deleted).map(p => [p.id, p]));
+  const edited = new Map();
   const side = [];
   // Whether every push address sent was taken (null when none was sent).
   let device = null;
@@ -567,6 +577,7 @@ async function applyOps(env, id, request, ctx) {
         `mask = CASE WHEN ${stays} THEN plans.mask ELSE 0 END, text = excluded.text, deleted = 0, updated_at = excluded.updated_at WHERE group_id = excluded.group_id`
       ).bind(op.id, id, week, slot, text, op.by, now, now));
       if (!plans.has(op.id)) fresh.push(op.id);
+      else if (was.has(op.id)) edited.set(op.id, op.by);
       plans.set(op.id, true);
     } else if (op.t === 'plan') {
       if (!isId(op.id)) continue;
@@ -575,6 +586,7 @@ async function applyOps(env, id, request, ctx) {
         out.push(db.prepare('UPDATE plans SET deleted = 1, updated_at = ? WHERE id = ? AND group_id = ?').bind(now, op.id, id));
         // Its place and note (which may be someone's address) go at once, not at the clean-up.
         out.push(db.prepare("UPDATE plan_more SET place = '', note = '' WHERE plan_id = ? AND group_id = ?").bind(op.id, id));
+        if (was.has(op.id) && plans.get(op.id)) edited.set(op.id, members.get(op.by) ? op.by : null);
         plans.set(op.id, false);
         continue;
       }
@@ -592,6 +604,7 @@ async function applyOps(env, id, request, ctx) {
         'ON CONFLICT(id) DO UPDATE SET week = excluded.week, slot = excluded.slot, mask = excluded.mask, text = excluded.text, deleted = 0, updated_at = excluded.updated_at WHERE group_id = excluded.group_id'
       ).bind(op.id, id, op.w, slot, mask, text, op.by, now, now));
       if (!plans.has(op.id)) fresh.push(op.id);
+      else if (was.has(op.id)) edited.set(op.id, op.by);
       plans.set(op.id, true);
     } else if (op.t === 'rsvp') {
       if (!plans.get(op.p) || !members.get(op.m)) continue;
@@ -647,8 +660,9 @@ async function applyOps(env, id, request, ctx) {
   if (!await aside(db, side) && device !== null) device = false;
   else if (hides.length) { try { await db.batch(hides); } catch (e) { /* before migrate-5.sql: nobody counts as hidden */ } }
   // Pushed after the answer, so a slow or failing push never holds up or fails the changes.
-  if (fresh.length) {
-    const job = notify(env, id, fresh.slice(0, MAX_NEWS)).catch(e => { console.error('push failed', e && e.message); return oopsServer(env, null, e, 'push'); });
+  if (fresh.length || edited.size) {
+    const edits = [...edited].slice(0, MAX_NEWS).map(([pid, who]) => ({ id: pid, who, was: was.get(pid) }));
+    const job = notify(env, id, fresh.slice(0, MAX_NEWS), edits).catch(e => { console.error('push failed', e && e.message); return oopsServer(env, null, e, 'push'); });
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job);
   }
   const group = await readGroup(env, id, now);
@@ -658,7 +672,10 @@ async function applyOps(env, id, request, ctx) {
 }
 
 // ---- Push ----
-// A new plan goes to the phones of everyone else in the group who asked for it.
+// A new plan goes to the phones of everyone else in the group who asked for it. So does
+// a plan moved to another day or time, or given a new place (to everyone but whoever
+// changed it), and a plan called off (to everyone but whoever did, and not to anyone
+// who had said they can't come).
 // Android: a blank message through Google (FCM) that only wakes the app, which then
 // reads the group and writes the notification itself, so Google never sees a plan.
 // iPhone: an alert through Apple (APNs) with the words. Secrets (set with wrangler,
@@ -680,6 +697,19 @@ function planWords(name, text, day, mins) {
   return {
     title: `${name} made a plan`,
     body: `${text}${/[.!?]$/.test(text) ? ' ' : ', '}${WEEKDAYS[weekday(day)]} ${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]} at ${clockWords(mins)}. Can you make it?`,
+  };
+}
+
+// A plan moved ('moved'), given a new place ('place') or called off ('off'). The place
+// itself is never in the words. With no name (whoever did it has left): "A plan changed".
+function changeWords(kind, name, text, day, mins) {
+  text = text.trim();
+  const ends = /[.!?]$/.test(text), join = ends ? ' ' : ', ';
+  const when = `${WEEKDAYS[weekday(day)]} ${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]} at ${clockWords(mins)}`;
+  if (kind === 'off') return { title: name ? `${name} called off a plan` : 'A plan was called off', body: `${text}${join}${when}.` };
+  return {
+    title: name ? `${name} changed a plan` : 'A plan changed',
+    body: kind === 'moved' ? `${text}${join}${ends ? 'Now' : 'now'} ${when}.` : `${text}${join}${when}. New place.`,
   };
 }
 
@@ -838,54 +868,84 @@ function hiddenBy(text) {
   try { const list = JSON.parse(text); return new Set(Array.isArray(list) ? list.filter(isId).slice(0, MAX_HIDE) : []); } catch { return new Set(); }
 }
 
-// The new plans from one batch, to the phones of everyone in the group but their maker
-// (and not to a phone that has hidden the maker).
-async function notify(env, id, fresh) {
+// The news from one batch, to the phones of everyone in the group but whoever made it:
+// its new plans (not to a phone that has hidden the maker), and the plans it moved,
+// gave a new place or called off.
+async function notify(env, id, fresh, edits = []) {
   const sa = googleAccount(env), apple = appleReady(env);
   if (!sa && !apple) return;
   const db = env.DB;
+  const marks = list => list.map(() => '?').join(', ');
   const planRows = () => db.prepare(
-      'SELECT p.id, p.week, p.slot, p.text, p.by_id, x.day, x.mins, m.name FROM plans p ' +
+      'SELECT p.id, p.week, p.slot, p.text, p.by_id, p.deleted, x.day, x.mins, x.place, m.name FROM plans p ' +
       'LEFT JOIN plan_more x ON x.plan_id = p.id AND x.group_id = p.group_id ' +
-      'JOIN members m ON m.id = p.by_id AND m.group_id = p.group_id AND m.removed = 0 ' +
-      `WHERE p.group_id = ? AND p.deleted = 0 AND p.id IN (${fresh.map(() => '?').join(', ')})`
-    ).bind(id, ...fresh);
+      'LEFT JOIN members m ON m.id = p.by_id AND m.group_id = p.group_id AND m.removed = 0 ' +
+      `WHERE p.group_id = ? AND p.id IN (${marks([...fresh, ...edits])})`
+    ).bind(id, ...fresh, ...edits.map(e => e.id));
   const deviceRows = cols => db.prepare(
     `SELECT ${cols} FROM devices d JOIN members m ON m.id = d.member_id AND m.group_id = d.group_id AND m.removed = 0 ` +
     'WHERE d.group_id = ? ORDER BY d.at DESC'
   ).bind(id);
-  // Only plans saved in this group, still live, whose maker is still here; and each phone with
-  // the people it has hidden. Before migrate-5.sql there is no such column: nobody is hidden.
-  let pl, dv;
-  try { [pl, dv] = await db.batch([planRows(), deviceRows('d.token, d.kind, d.member_id, d.hide')]); }
-  catch (e) { [pl, dv] = await db.batch([planRows(), deviceRows('d.token, d.kind, d.member_id')]); }
+  // For the changed plans: who changed them, by name, and who had said they can't come.
+  const more = edits.length ? [
+    db.prepare(`SELECT id, name FROM members WHERE group_id = ? AND removed = 0 AND id IN (${marks(edits)})`).bind(id, ...edits.map(e => e.who || '')),
+    db.prepare(`SELECT plan_id, member_id FROM rsvps WHERE group_id = ? AND state = 'out' AND plan_id IN (${marks(edits)})`).bind(id, ...edits.map(e => e.id)),
+  ] : [];
+  // Only plans saved in this group; and each phone with the people it has hidden.
+  // Before migrate-5.sql there is no such column: nobody is hidden.
+  let pl, dv, who, out;
+  try { [pl, dv, who, out] = await db.batch([planRows(), deviceRows('d.token, d.kind, d.member_id, d.hide'), ...more]); }
+  catch (e) { [pl, dv, who, out] = await db.batch([planRows(), deviceRows('d.token, d.kind, d.member_id'), ...more]); }
   const hidden = new Map(dv.results.map(d => [d, hiddenBy(d.hide)]));
-  // Whether this phone hears of this plan: not its maker's own, and its maker not hidden there.
-  const tells = (d, p) => d.member_id !== p.by && !hidden.get(d).has(p.by);
+  // Whether this phone hears of this: not from the one who did it, not about a plan whose
+  // maker is hidden there, and not that a plan is off when its person wasn't coming.
+  const tells = (d, p) => d.member_id !== p.by && !hidden.get(d).has(p.maker) && !(p.skip && p.skip.has(d.member_id));
   const found = new Map(pl.results.map(p => [p.id, p]));
+  // A plan from an older app has its date and time from its slot, as plans2 shows it.
+  const whenOf = p => (p.day && goodMins(p.mins) ? { day: p.day, mins: p.mins } : slotWhen(p.week, goodSlot(p.slot) ? p.slot : 0));
   // The server knows no time zone, so a plan is past once its day is before yesterday in UTC.
   const now = Date.now(), past = dateKey(now - DAY);
-  const made = fresh.filter(pid => found.has(pid)).map(pid => {
-    const p = found.get(pid);
-    // A plan from an older app has its date and time from its slot, as plans2 shows it.
-    const when = p.day && goodMins(p.mins) ? { day: p.day, mins: p.mins } : slotWhen(p.week, goodSlot(p.slot) ? p.slot : 0);
-    return { id: p.id, by: p.by_id, day: when.day, words: planWords(p.name, p.text, when.day, when.mins) };
+  // New plans: still live, and their maker still here.
+  const made = fresh.filter(pid => found.has(pid) && !found.get(pid).deleted && found.get(pid).name).map(pid => {
+    const p = found.get(pid), when = whenOf(p);
+    return { id: p.id, by: p.by_id, maker: p.by_id, day: when.day, words: planWords(p.name, p.text, when.day, when.mins), more: { plan: p.id } };
   });
-  // Only phones of a kind this server can push to; and a plan with nobody to tell
+  // Changed plans: called off, or else on another day or at another time, or else at a new place.
+  const names = new Map(((who && who.results) || []).map(m => [m.id, m.name]));
+  for (const e of edits) {
+    const p = found.get(e.id);
+    if (!p || made.some(x => x.id === e.id)) continue;
+    const before = whenOf(e.was), when = p.deleted ? before : whenOf(p);
+    const kind = p.deleted ? 'off' : when.day !== before.day || when.mins !== before.mins ? 'moved' : p.place && p.place !== (e.was.place || '') ? 'place' : '';
+    if (!kind) continue;
+    made.push({
+      id: p.id, by: e.who || '', maker: p.by_id, day: when.day,
+      words: changeWords(kind, names.get(e.who), p.text, when.day, when.mins),
+      skip: kind === 'off' ? new Set(out.results.filter(r => r.plan_id === p.id).map(r => r.member_id)) : null,
+      // The iPhone app, woken in the background, takes off its own reminder for a plan
+      // that is off and moves the one for a plan that moved.
+      wake: true,
+      more: kind === 'off' ? { gone: p.id } : kind === 'moved' ? { plan: p.id, day: when.day, mins: when.mins } : { plan: p.id },
+    });
+  }
+  // Only phones of a kind this server can push to; and news with nobody to tell
   // (no such phone but its maker's) is not counted against the limits below.
   const phones = dv.results.filter(d => (d.kind === 'a' && sa) || (d.kind === 'i' && apple));
   const due = made.filter(p => p.day >= past && phones.some(d => tells(d, p)));
   if (!due.length) return;
   // Anyone with the link can make plans in anyone's name, so a group's phones are not
-  // left to buzz without end: each plan is counted only while its maker has had fewer
-  // than MAKER_PUSHES in the last hour and the group fewer than GROUP_PUSHES in the
-  // last day. Counted and checked in one statement each, so two batches at once
-  // can't both slip through. If the count can't be kept, nothing is sent.
+  // left to buzz without end: each plan is counted only while whoever made or changed
+  // it has had fewer than MAKER_PUSHES in the last hour and the group fewer than
+  // GROUP_PUSHES in the last day. Counted and checked in one statement each, so two
+  // batches at once can't both slip through. If the count can't be kept, nothing is sent.
+  // Changes are counted apart from new plans (under the person's id with a mark after
+  // it), so a plan made and then tidied up can still be called off within the hour.
+  const countAs = p => (p.wake ? (p.by || p.maker) + '+' : p.by);
   const counted = await db.batch(due.map(p => db.prepare(
     'INSERT INTO pushes (group_id, member_id, at) SELECT ?, ?, ? WHERE ' +
     '(SELECT COUNT(*) FROM pushes WHERE group_id = ? AND member_id = ? AND at > ?) < ? AND ' +
     '(SELECT COUNT(*) FROM pushes WHERE group_id = ? AND at > ?) < ?'
-  ).bind(id, p.by, now, id, p.by, now - HOUR, MAKER_PUSHES, id, now - DAY, GROUP_PUSHES)));
+  ).bind(id, countAs(p), now, id, countAs(p), now - HOUR, MAKER_PUSHES, id, now - DAY, GROUP_PUSHES)));
   const plans = due.filter((p, k) => counted[k].meta && counted[k].meta.changes);
   if (!plans.length) return;
   // The budget is spent on every Android phone once (after Google's token, when it
@@ -905,7 +965,7 @@ async function notify(env, id, fresh) {
     const sends = [];
     for (const p of plans) for (const d of dv.results) {
       if (d.kind !== 'i' || !tells(d, p) || sends.length >= left) continue;
-      sends.push({ token: d.token, payload: { aps: { alert: p.words, sound: 'default' }, open: '/g/' + id, plan: p.id } });
+      sends.push({ token: d.token, payload: { aps: { alert: p.words, sound: 'default', ...(p.wake ? { 'content-available': 1 } : {}) }, open: '/g/' + id, ...p.more } });
     }
     if (sends.length) jobs.push(sendApple(env, sends));
   }

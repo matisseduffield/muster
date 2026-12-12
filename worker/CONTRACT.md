@@ -181,6 +181,37 @@ past the 40 is not sent.
   `12 am` (midnight). A plan from an older app takes its date and time from its
   slot, as `plans2` shows it.
 
+**A plan changed or called off.** After an ops batch is saved, a plan that was
+there before the batch (up to 3 a batch) is also sent when the batch:
+- moved it: its day or its time is different (`moved`);
+- gave it a new place: the place is different and not blank (`place`);
+- called it off: `{ t: 'plan', id, deleted: true, by? }` (`off`).
+
+New words alone, a new note, or a place taken away send nothing. It goes to the
+phones of everyone in the group but whoever did it: the `by` of the edit, or the
+`by` of the delete when it names a current member (older apps send none: then
+everyone is told, with no name). A phone that has hidden the plan's maker is not
+told, and a plan called off is not told to anyone whose answer was `out`. The
+past-day rule and the 40-request budget are as for new plans. Changes are counted
+apart from new plans, 3 an hour per person (kept in `pushes` under the person's id
+with `+` after it), and count towards the group's 10 a day.
+
+- **Android**: the same blank wake-up. The app knows each coming plan's day, time
+  and place from the page (`watch`), sees what is different and writes the words.
+- **iPhone**: `{ aps: { alert, sound, 'content-available': 1 }, open, ... }` with
+  `plan, day, mins` for a moved plan (the app moves its own reminder for it),
+  `plan` for a new place, and `gone: '<plan id>'` (no `plan`) for one called off
+  (the app takes its reminder off; a tap opens the group).
+- Words: `<name> changed a plan` or `<name> called off a plan` (`A plan changed`,
+  `A plan was called off` with no name). Body, moved: `<text>, now <Weekday> <day>
+  <Month> at <time>.` (`<text> Now ...` after text that ends a sentence); new
+  place: `<text>, <Weekday> <day> <Month> at <time>. New place.` (the place itself
+  is never sent); called off: `<text>, <Weekday> <day> <Month> at <time>.`
+
+**On the day** there is nothing from the server: the phone shows its own reminder
+at 9 am on the day of each coming plan its person hasn't said `out` to (two hours
+before a plan that starts before 11 am), set by the page with `notify`.
+
 **Secrets** (set with `npx wrangler secret put <NAME>`; never in the repo):
 - `FCM_KEY`: the Firebase service account's JSON key, whole. Its `project_id`,
   `client_email` and `private_key` are used. Missing or unreadable: Android is skipped.
