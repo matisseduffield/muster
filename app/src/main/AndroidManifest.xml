@@ -26,7 +26,8 @@
         <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
         <meta-data android:name="delivery_metrics_exported_to_big_query_enabled" android:value="false" />
 
-        <!-- Rotation and resizing are handled in place so the WebView keeps
+        <!-- The screens are laid out for an upright phone, so the app stays upright (as it
+             does on iPhone). Resizing is handled in place so the WebView keeps
              what's typed; a light/dark switch still recreates for new colors.
              singleTask so a group link opened from another app lands in the
              running copy rather than a second one. -->
@@ -34,6 +35,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
