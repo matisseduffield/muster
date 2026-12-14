@@ -1,6 +1,7 @@
 # The App Store listing: looks at what App Store Connect holds, sends the words and
 # screenshots kept in store/ios, or sends them and submits for review. Run by hand.
-# The header modes send the wide video for the top of the page (store/ios/header).
+# The header modes send the wide video for the top of the page (store/ios/header), and the search modes
+# the picture shown with the app in search results (store/ios/search).
 # Uses the same four repository secrets as the iPhone release.
 name: iOS listing
 on:
@@ -9,7 +10,7 @@ on:
       mode:
         description: "look: print what App Store Connect holds. send: upload words and screenshots. submit: send, attach the newest build and submit for review."
         type: choice
-        options: [look, send, submit, review-look, review-cancel, review-build, review-resubmit, header-look, header-send, header-place]
+        options: [look, send, submit, review-look, review-cancel, review-build, review-resubmit, header-look, header-send, header-place, search-look, search-send, search-place]
         default: look
       version:
         description: "The version the listing is for (send and submit)"
@@ -20,7 +21,7 @@ on:
         type: string
         default: ""
       asset:
-        description: "The header video's id (header-place; optional for header-look)"
+        description: "The header video's or search picture's id (header-place, search-place; optional for the look modes)"
         type: string
         default: ""
 env:
@@ -32,11 +33,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
-        if: "!startsWith(inputs.mode, 'header-')"
+        if: "!startsWith(inputs.mode, 'header-') && !startsWith(inputs.mode, 'search-')"
         with:
           ruby-version: "3.3"
       - name: Install fastlane
-        if: "!startsWith(inputs.mode, 'header-')"
+        if: "!startsWith(inputs.mode, 'header-') && !startsWith(inputs.mode, 'search-')"
         run: gem install fastlane --no-document
       - name: Look
         if: inputs.mode == 'look'
@@ -63,8 +64,8 @@ jobs:
           MODE: ${{ inputs.mode }}
           BUILD: ${{ inputs.build }}
         run: STEP="${MODE#review-}" ruby store/ios/resubmit.rb
-      - name: Header
-        if: startsWith(inputs.mode, 'header-')
+      - name: Header or search picture
+        if: startsWith(inputs.mode, 'header-') || startsWith(inputs.mode, 'search-')
         env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
