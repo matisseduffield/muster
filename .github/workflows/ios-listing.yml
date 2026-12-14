@@ -1,5 +1,6 @@
 # The App Store listing: looks at what App Store Connect holds, sends the words and
 # screenshots kept in store/ios, or sends them and submits for review. Run by hand.
+# The header modes send the wide video for the top of the page (store/ios/header).
 # Uses the same four repository secrets as the iPhone release.
 name: iOS listing
 on:
@@ -8,7 +9,7 @@ on:
       mode:
         description: "look: print what App Store Connect holds. send: upload words and screenshots. submit: send, attach the newest build and submit for review."
         type: choice
-        options: [look, send, submit, review-look, review-cancel, review-build, review-resubmit]
+        options: [look, send, submit, review-look, review-cancel, review-build, review-resubmit, header-look, header-send, header-place]
         default: look
       version:
         description: "The version the listing is for (send and submit)"
@@ -16,6 +17,10 @@ on:
         default: ""
       build:
         description: "The build number to attach (review-build and review-resubmit)"
+        type: string
+        default: ""
+      asset:
+        description: "The header video's id (header-place; optional for header-look)"
         type: string
         default: ""
 env:
@@ -27,9 +32,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
+        if: "!startsWith(inputs.mode, 'header-')"
         with:
           ruby-version: "3.3"
       - name: Install fastlane
+        if: "!startsWith(inputs.mode, 'header-')"
         run: gem install fastlane --no-document
       - name: Look
         if: inputs.mode == 'look'
@@ -56,3 +63,13 @@ jobs:
           MODE: ${{ inputs.mode }}
           BUILD: ${{ inputs.build }}
         run: STEP="${MODE#review-}" ruby store/ios/resubmit.rb
+      - name: Header
+        if: startsWith(inputs.mode, 'header-')
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+          MODE: ${{ inputs.mode }}
+          VERSION: ${{ inputs.version }}
+          ASSET: ${{ inputs.asset }}
+        run: node store/ios/header.mjs
