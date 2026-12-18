@@ -1,1 +1,2 @@
+Smoother, livelier screens.
 Bug fixes and improvements.
