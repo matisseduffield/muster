@@ -566,3 +566,23 @@ test('with the keyboard up, the question and its field are scrolled into the par
   assert.equal(L.liftBy(240.4, 410.6, 20, 292), 119); // whole pixels
   assert.equal(L.liftBy(60, 230, 0, 800), 0);        // no keyboard: unchanged
 });
+
+// ---- the invite's QR code ----
+test('qr: an invite link becomes a 29-square code with its three finders, the same every time', () => {
+  const m = L.qr('https://muster.teloone.au/j/VPMQ');
+  assert.equal(m.length, 29);
+  assert.ok(m.every(r => r.length === 29));
+  // A finder in three corners: a dark ring, a light ring, a dark middle of three by three.
+  for (const [x0, y0] of [[0, 0], [22, 0], [0, 22]]) {
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+      const d = Math.max(Math.abs(x - 3), Math.abs(y - 3));
+      assert.equal(m[y0 + y][x0 + x], d !== 2, `finder at ${x0},${y0}`);
+    }
+  }
+  // Checked once with a QR reader (jsQR) to read back as the link; held to that here.
+  const bits = m.map(r => r.map(b => (b ? 1 : 0)).join('')).join('\n');
+  assert.equal(require('node:crypto').createHash('sha256').update(bits).digest('hex').slice(0, 16), 'b6b4bf4fd371d528');
+  // Short links use the smallest code that holds them; too long is refused.
+  assert.equal(L.qr('a').length, 21);
+  assert.throws(() => L.qr('x'.repeat(200)));
+});

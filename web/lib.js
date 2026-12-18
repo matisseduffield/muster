@@ -320,6 +320,103 @@
   }
   /* ios:end */
 
+  // A QR code for a short link (up to 80 bytes): its squares, row by row, true where dark.
+  // Byte mode, error correction level M, versions 1 to 5, the mask that scores best.
+  function qr(text) {
+    const bytes = Array.from(new TextEncoder().encode(text));
+    const ECC = [0, 10, 16, 26, 18, 24], BLOCKS = [0, 1, 1, 1, 2, 2];
+    const raw = v => (16 * v + 128) * v + 64 - (v > 1 ? 25 : 0);
+    let v = 1;
+    while (v < 6 && Math.floor(raw(v) / 8) - ECC[v] * BLOCKS[v] < bytes.length + 2) v++;
+    if (v > 5) throw new Error('Too long for a QR code');
+    const size = v * 4 + 17, total = Math.floor(raw(v) / 8), cap = total - ECC[v] * BLOCKS[v];
+    // The data: mode, length, the bytes, an end, then filler to the brim.
+    const bits = [];
+    const put = (n, len) => { for (let i = len - 1; i >= 0; i--) bits.push((n >>> i) & 1); };
+    put(4, 4); put(bytes.length, 8); bytes.forEach(b => put(b, 8));
+    put(0, Math.min(4, cap * 8 - bits.length));
+    while (bits.length % 8) bits.push(0);
+    const data = [];
+    for (let i = 0; i < bits.length; i += 8) data.push(bits.slice(i, i + 8).reduce((a, b) => a * 2 + b, 0));
+    for (let pad = 0xEC; data.length < cap; pad ^= 0xEC ^ 0x11) data.push(pad);
+    // Reed-Solomon over GF(256), each block with its own error correction, then interleaved.
+    const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z; };
+    const deg = ECC[v], div = new Array(deg).fill(0);
+    div[deg - 1] = 1;
+    for (let i = 0, root = 1; i < deg; i++, root = mul(root, 2)) {
+      for (let j = 0; j < deg; j++) { div[j] = mul(div[j], root); if (j + 1 < deg) div[j] ^= div[j + 1]; }
+    }
+    const nb = BLOCKS[v], short = nb - total % nb, shortLen = Math.floor(total / nb), blocks = [];
+    for (let i = 0, k = 0; i < nb; i++) {
+      const dat = data.slice(k, k += shortLen - deg + (i < short ? 0 : 1)), rem = new Array(deg).fill(0);
+      for (const b of dat) { const f = b ^ rem.shift(); rem.push(0); div.forEach((c, j) => { rem[j] ^= mul(c, f); }); }
+      if (i < short) dat.push(0);
+      blocks.push(dat.concat(rem));
+    }
+    const words = [];
+    for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== shortLen - deg || j >= short) words.push(b[i]); });
+    // The fixed parts: three finders, timing lines, one alignment square from version 2.
+    const dark = [...Array(size)].map(() => new Array(size).fill(false)), fixed = dark.map(r => r.slice());
+    const set = (x, y, on) => { dark[y][x] = on; fixed[y][x] = true; };
+    for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    for (const [cx, cy] of [[3, 3], [size - 4, 3], [3, size - 4]]) {
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const x = cx + dx, y = cy + dy, d = Math.max(Math.abs(dx), Math.abs(dy));
+        if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, d !== 2 && d !== 4);
+      }
+    }
+    if (v > 1) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(size - 7 + dx, size - 7 + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    const format = mask => {
+      const d = mask; // level M is 00
+      let r = d;
+      for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+      const b = ((d << 10) | r) ^ 0x5412, bit = i => ((b >>> i) & 1) === 1;
+      for (let i = 0; i <= 5; i++) set(8, i, bit(i));
+      set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8));
+      for (let i = 9; i < 15; i++) set(14 - i, 8, bit(i));
+      for (let i = 0; i < 8; i++) set(size - 1 - i, 8, bit(i));
+      for (let i = 8; i < 15; i++) set(8, size - 15 + i, bit(i));
+      set(8, size - 8, true);
+    };
+    format(0);
+    // The data, in two-wide columns snaking up and down from the bottom right.
+    for (let right = size - 1, i = 0; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) {
+        const x = right - j, y = ((right + 1) & 2) === 0 ? size - 1 - vert : vert;
+        if (!fixed[y][x] && i < words.length * 8) { dark[y][x] = ((words[i >>> 3] >>> (7 - (i & 7))) & 1) === 1; i++; }
+      }
+    }
+    const MASKS = [(x, y) => (x + y) % 2, (x, y) => y % 2, x => x % 3, (x, y) => (x + y) % 3, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2,
+      (x, y) => x * y % 2 + x * y % 3, (x, y) => (x * y % 2 + x * y % 3) % 2, (x, y) => ((x + y) % 2 + x * y % 3) % 2];
+    const flip = m => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fixed[y][x] && !MASKS[m](x, y)) dark[y][x] = !dark[y][x]; };
+    // The penalty rules: long runs, 2x2 blocks, finder look-alikes, and too much of one colour.
+    const score = () => {
+      let p = 0, n = 0;
+      const line = get => {
+        let run = 1, s = '';
+        for (let i = 0; i < size; i++) {
+          s += get(i) ? '1' : '0';
+          if (i && get(i) === get(i - 1)) { run++; if (run === 5) p += 3; else if (run > 5) p++; } else run = 1;
+        }
+        s = '0000' + s + '0000';
+        for (let i = s.indexOf('1011101'); i >= 0; i = s.indexOf('1011101', i + 1)) {
+          if (s.slice(i - 4, i) === '0000' || s.slice(i + 7, i + 11) === '0000') p += 40;
+        }
+      };
+      for (let k = 0; k < size; k++) { line(i => dark[k][i]); line(i => dark[i][k]); }
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        if (dark[y][x]) n++;
+        if (x < size - 1 && y < size - 1 && dark[y][x] === dark[y][x + 1] && dark[y][x] === dark[y + 1][x] && dark[y][x] === dark[y + 1][x + 1]) p += 3;
+      }
+      return p + 10 * Math.floor(Math.abs(n * 20 - size * size * 10) / (size * size));
+    };
+    let best = 0, low = Infinity;
+    for (let m = 0; m < 8; m++) { flip(m); format(m); const s = score(); if (s < low) { low = s; best = m; } flip(m); }
+    flip(best); format(best);
+    return dark;
+  }
+
   // How far to scroll so a question and its field (top to bottom, in pixels) sit in
   // the part of the screen the keyboard leaves (viewTop to viewBottom). The field
   // comes first: when both can't fit, its foot sits on the keyboard and the
@@ -369,5 +466,5 @@
     return state;
   }
 
-  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, plansAfter, sortPlans, replies, planTimes, remindAt, planReminders, pushKind, plansCard, withoutHidden, serverPush, groupTag, deviceReady, deviceOps, deviceDone, askNotices, /* ios:cut */planIcs, weeks, watchList, /* ios:end */liftBy, applyOp };
+  return { DAYS, SHORT, MONTHS, MON, BLANK, key, parse, addDays, dayOf, today, mondayOf, weekKey, weekDays, weeksApart, todayIn, isGone, weekLabel, clock, dayWhen, planWhen, lateTimes, member, eves, freeOn, counts, answered, freeSay, summary, heat, plansIn, plansAfter, sortPlans, replies, planTimes, remindAt, planReminders, pushKind, plansCard, withoutHidden, serverPush, groupTag, deviceReady, deviceOps, deviceDone, askNotices, /* ios:cut */planIcs, weeks, watchList, /* ios:end */liftBy, applyOp, qr };
 });

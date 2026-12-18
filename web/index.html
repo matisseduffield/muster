@@ -180,6 +180,9 @@ a { color: inherit; }
 .discs .o { transition: transform .9s var(--glide), opacity .4s ease; }
 .discs .lit { transition: opacity .5s ease; }
 .discs.still * { transition: none !important; }
+/* The invite's QR code: the size the discs have elsewhere, dark on a light card so any camera reads it */
+.qr { flex: none; box-sizing: border-box; height: min(212px, 26dvh); aspect-ratio: 1; margin-bottom: 10px; padding: 14px; border-radius: 24px; background: #F3EFFF; }
+.qr svg { display: block; width: 100%; height: 100%; fill: #16141F; }
 .st-body { position: relative; width: 100%; }
 .st-body.tall { min-height: 236px; }
 .st-body > .b { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 20px; }
@@ -460,7 +463,7 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 <div id="app"></div>
 <div id="sheet"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="lib.js?v=8"></script>
+<script src="lib.js?v=9"></script>
 <!-- ios:cut -->
 <script>
 if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -1462,13 +1465,22 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       <button class="cta" data-act="agree">I agree</button>`;
   }
 
-  // The group's code, large enough to read out across a room.
+  // The code's link as a QR code, for a phone camera across the table: dark squares on a light card.
+  function qrCard(code) {
+    if (!code) return `<div class="qr" aria-hidden="true"></div>`;
+    const m = L.qr(`${SITE}/j/${code}`), n = m.length;
+    let d = '';
+    m.forEach((row, y) => row.forEach((on, x) => { if (on) d += `M${x} ${y}h1v1h-1z`; }));
+    return `<div class="qr" role="img" aria-label="QR code for the group's link"><svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" aria-hidden="true"><path d="${d}"/></svg></div>`;
+  }
+
+  // The group's code, large enough to read out across a room, and its link to scan.
   function invitePage(sh) {
     const code = sh.code || '';
     return `<div class="screen stage">
       <header class="st-top"><button data-act="close" aria-label="Back">${LEFT}</button><span></span><span class="st-sp"></span></header>
-      <section class="st-mid">${discSvg(DISCS.join)}<div class="st-body"><div class="b">
-        <div class="kicked"><span class="kick">${esc(G.state.group.name)}</span><h1 class="ask" id="sh-t">Send your friends<br>this code</h1></div>
+      <section class="st-mid">${qrCard(code)}<div class="st-body"><div class="b">
+        <div class="kicked"><span class="kick">${esc(G.state.group.name)}</span><h1 class="ask" id="sh-t">Scan or share<br>this code</h1></div>
         <div ${code ? `role="img" aria-label="The code is ${code.split('').join(' ')}"` : 'aria-busy="true"'} style="width:100%">${tiles(code)}</div>${sh.fail ? `<p class="soft">Can't get a code right now.</p>` : ''}
       </div></div></section>
       <div class="st-foot">${sh.fail ? `<button class="cta" data-act="shareLink">Share link</button>` : `<button class="cta" data-act="shareCode"${code ? '' : ' disabled'}>Share code</button>`}<span class="under-sp"></span></div>
