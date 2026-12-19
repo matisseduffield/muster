@@ -136,6 +136,9 @@ a { color: inherit; }
 }
 .btn.go { background: var(--accent); color: var(--on-accent); }
 .btn:active, .round:active { filter: brightness(1.15); }
+/* Rows and cards dip a touch under the thumb. */
+.ticket, .srow, .grow, .person { transition: transform .12s, opacity .12s; }
+.ticket:active, .srow:active, .grow:active, .person:active { transform: scale(.985); opacity: .8; }
 .pair { display: flex; gap: 10px; }
 .pair > * { flex: 1; min-width: 0; }
 .round {
@@ -177,6 +180,9 @@ a { color: inherit; }
 .discs .o { transition: transform .9s var(--glide), opacity .4s ease; }
 .discs .lit { transition: opacity .5s ease; }
 .discs.still * { transition: none !important; }
+/* The invite's QR code: the size the discs have elsewhere, dark on a light card so any camera reads it */
+.qr { flex: none; box-sizing: border-box; height: min(212px, 26dvh); aspect-ratio: 1; margin-bottom: 10px; padding: 14px; border-radius: 24px; background: #F3EFFF; }
+.qr svg { display: block; width: 100%; height: 100%; fill: #16141F; }
 .st-body { position: relative; width: 100%; }
 .st-body.tall { min-height: 236px; }
 .st-body > .b { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 20px; }
@@ -457,7 +463,7 @@ button.cap::after { content: ""; position: absolute; inset: -12px -16px; }
 <div id="app"></div>
 <div id="sheet"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="lib.js?v=8"></script>
+<script src="lib.js?v=9"></script>
 <!-- ios:cut -->
 <script>
 if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -963,7 +969,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     if (onAsk) { const a = onAsk; onAsk = null; return finish(a.ask); }
     // Back closes the sheet or page on top first.
     const want = st().sheet || 0;
-    if (ui.stack.length > want) { keepEves(ui.stack.slice(want)); ui.stack.length = want; ui.confirm = null; renderSheet(); return; }
+    if (ui.stack.length > want) { const gone = ui.stack.slice(want); keepEves(gone); ui.stack.length = want; ui.confirm = null; shut(gone); return; }
     if (location.pathname === path && String(st().step || '') === shown) return;
     path = location.pathname; route();
   });
@@ -1005,6 +1011,60 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   function arrive(els) {
     if (!moving()) return;
     els.forEach((el, n) => el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: Math.min(n, 6) * 45, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+  }
+  // Back: what is under a page that has just shut comes in from the left.
+  function backIn(el) {
+    if (!moving() || !el) return;
+    el.animate([{ opacity: .4, transform: 'translateX(-28px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  // The week arrows: what's under them slides the way you went.
+  function across(els, dir) {
+    if (!moving()) return;
+    els.forEach(el => el.animate([{ opacity: .3, transform: `translateX(${dir * 36}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' }));
+  }
+  // Small round things (the week's days, your evenings, who's free) pop in, one after another.
+  function pop(els, after = 0, gap = 30) {
+    if (!moving()) return;
+    els.forEach((el, n) => el.animate([{ opacity: 0, transform: 'scale(.5)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: after + n * gap, easing: 'cubic-bezier(.3,1.5,.5,1)', fill: 'backwards' }));
+  }
+  // A count on a page just opened goes up from nothing to itself.
+  function countUp(els) {
+    if (!moving()) return;
+    for (const el of els) {
+      const end = el.textContent, to = /^\d{1,4}$/.test(end) ? +end : 0;
+      if (to < 2 || el.children.length) continue;
+      let start = 0;
+      const step = now => {
+        if (!el.isConnected) return;
+        if (!start) start = now + 120;
+        const k = Math.max(0, Math.min(1, (now - start) / 600));
+        el.textContent = k < 1 ? String(Math.round(to * (1 - Math.pow(1 - k, 3)))) : end;
+        if (k < 1) requestAnimationFrame(step);
+      };
+      el.textContent = '0';
+      requestAnimationFrame(step);
+    }
+  }
+  // A switch (On | Off): its colour slides across to the side just picked. Measured before
+  // the redraw, moved after it.
+  const pills = root => [...root.querySelectorAll('.seg')].map(g => { const on = g.querySelector('[aria-pressed="true"]'); return on ? { box: on.getBoundingClientRect(), bg: getComputedStyle(on).backgroundColor } : null; });
+  function slidePills(root, before) {
+    if (!moving() || !before) return;
+    [...root.querySelectorAll('.seg')].forEach((g, i) => {
+      const on = g.querySelector('[aria-pressed="true"]'), was = before[i];
+      if (!on || !was) return;
+      const box = on.getBoundingClientRect();
+      if (Math.abs(box.left - was.box.left) < 1) return;
+      const bg = getComputedStyle(on).backgroundColor, ghost = document.createElement('i'), at = g.getBoundingClientRect();
+      ghost.setAttribute('aria-hidden', 'true');
+      // Behind the words of the switch, in front of its track.
+      g.style.position = 'relative'; g.style.isolation = 'isolate';
+      ghost.style.cssText = `position: absolute; z-index: -1; pointer-events: none; left: ${box.left - at.left}px; top: ${box.top - at.top}px; width: ${box.width}px; height: ${box.height}px; border-radius: ${getComputedStyle(on).borderRadius}`;
+      g.append(ghost);
+      // The new side's own colour waits under the moving one.
+      on.animate([{ backgroundColor: 'transparent' }, { backgroundColor: 'transparent' }], { duration: 260 });
+      ghost.animate([{ transform: `translateX(${was.box.left - box.left}px)`, backgroundColor: was.bg }, { transform: 'none', backgroundColor: bg }], { duration: 260, easing: 'cubic-bezier(.3,.8,.2,1)' }).finished.then(() => ghost.remove(), () => ghost.remove());
+    });
   }
   // A number or a mark that changed gives a small start.
   function nudge(before) {
@@ -1297,6 +1357,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       <div class="dock">${main}</div>
     </div>`;
   }
+  let weekWay = 0, chipsWanted = false;
   function drawBoard() {
     const html = board();
     if (html === drawn && app.querySelector('.board')) return;
@@ -1305,8 +1366,17 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     const key = focusKey(document.activeElement);
     drawn = html; stageKey = 'board:' + G.id;
     app.innerHTML = html;
-    if (fresh) arrive([...app.querySelector('.board').children]);
-    else { nudge(before); refocus(app, key); }
+    if (fresh) {
+      arrive([...app.querySelector('.board').children]);
+      pop([...app.querySelectorAll('.weekcard .c7 > i')], 120);
+    } else {
+      const dir = weekWay; weekWay = 0;
+      if (dir) across([...app.querySelectorAll('.wk .lbl, .board main > *')], dir);
+      else if (chipsWanted) pop([...app.querySelectorAll('.who .chip, .who-cap')]);
+      if (!dir) nudge(before);
+      refocus(app, key);
+    }
+    chipsWanted = false;
   }
 
   // ---- Pages and sheets over home ----
@@ -1395,13 +1465,22 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       <button class="cta" data-act="agree">I agree</button>`;
   }
 
-  // The group's code, large enough to read out across a room.
+  // The code's link as a QR code, for a phone camera across the table: dark squares on a light card.
+  function qrCard(code) {
+    if (!code) return `<div class="qr" aria-hidden="true"></div>`;
+    const m = L.qr(`${SITE}/j/${code}`), n = m.length;
+    let d = '';
+    m.forEach((row, y) => row.forEach((on, x) => { if (on) d += `M${x} ${y}h1v1h-1z`; }));
+    return `<div class="qr" role="img" aria-label="QR code for the group's link"><svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" aria-hidden="true"><path d="${d}"/></svg></div>`;
+  }
+
+  // The group's code, large enough to read out across a room, and its link to scan.
   function invitePage(sh) {
     const code = sh.code || '';
     return `<div class="screen stage">
       <header class="st-top"><button data-act="close" aria-label="Back">${LEFT}</button><span></span><span class="st-sp"></span></header>
-      <section class="st-mid">${discSvg(DISCS.join)}<div class="st-body"><div class="b">
-        <div class="kicked"><span class="kick">${esc(G.state.group.name)}</span><h1 class="ask" id="sh-t">Send your friends<br>this code</h1></div>
+      <section class="st-mid">${qrCard(code)}<div class="st-body"><div class="b">
+        <div class="kicked"><span class="kick">${esc(G.state.group.name)}</span><h1 class="ask" id="sh-t">Scan or share<br>this code</h1></div>
         <div ${code ? `role="img" aria-label="The code is ${code.split('').join(' ')}"` : 'aria-busy="true"'} style="width:100%">${tiles(code)}</div>${sh.fail ? `<p class="soft">Can't get a code right now.</p>` : ''}
       </div></div></section>
       <div class="st-foot">${sh.fail ? `<button class="cta" data-act="shareLink">Share link</button>` : `<button class="cta" data-act="shareCode"${code ? '' : ' disabled'}>Share code</button>`}<span class="under-sp"></span></div>
@@ -1559,6 +1638,14 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     : sh.kind === 'group' ? groupPage() : sh.kind === 'evenings' ? evePage(sh) : aboutPage();
   // What a sheet stands on: something gone from the group (a plan deleted, a person removed or hidden).
   const lost = sh => ((sh.kind === 'plan' || sh.kind === 'report' || (sh.kind === 'new' && sh.id)) && !planOf(sh.id)) || (sh.kind === 'person' && !(G && G.state && L.member(visible(), sh.id)));
+  // A page has just been shut (Close, Back, or the phone's back): set while the one under it is drawn.
+  let shutting = false;
+  function shut(closed) {
+    shutting = closed.some(x => !SHEETS.has(x.kind));
+    renderSheet();
+    if (shutting && !ui.stack.length && view === 'board') backIn(app.querySelector('.board'));
+    shutting = false;
+  }
   function renderSheet(quiet) {
     const sh = top();
     const ok = sh && (view === 'board' || ANYWHERE.has(sh.kind) || (sh.kind === 'claim' && view === 'join'));
@@ -1578,13 +1665,14 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     const below = SHEETS.has(sh.kind) ? ui.stack[ui.stack.length - 2] : null;
     const under = below && !SHEETS.has(below.kind) && view === 'board' && !lost(below) ? sheetHtml(below).replace(' id="sh-t"', '') : '';
     // Back on a page from the sheet over it: it stays where it was, without arriving again.
-    const back = !same && !SHEETS.has(sh.kind) && wasUnder;
+    const back = !same && !SHEETS.has(sh.kind) && (wasUnder || shutting);
     const y = back ? wasY : y0;
     // Whatever is half typed survives the redraw, and so does the cursor.
     const typed = {}, at = document.activeElement, focused = same && at && at.tagName === 'INPUT' && sheetRoot.contains(at) ? at.name : '';
     const key = same ? focusKey(at) : '';
     if (same) sheetRoot.querySelectorAll('input').forEach(el => { if (el.value !== el.defaultValue) typed[el.name] = el.value; });
     const sel = focused ? [at.selectionStart, at.selectionEnd] : null;
+    const pillsWere = same ? pills(sheetRoot) : null;
     sheetDrawn = html;
     sheetRoot.dataset.k = id;
     const up = same || back ? '' : ' rise', dim = same || (wasUnder && SHEETS.has(sh.kind)) ? '' : ' rise';
@@ -1601,6 +1689,11 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       if (el.name === focused) { el.focus({ preventScroll: true }); try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
     });
     nbox.scrollTop = y;
+    // A page or sheet just opened: its parts arrive one after another, its counts go up.
+    // Back to a page from one over it: it comes in from the left.
+    if (!same && !back) { arrive([...nbox.querySelectorAll('.screen > .grow-1 > *, .screen > .dock')].slice(0, 8).concat(SHEETS.has(sh.kind) ? [...nbox.children].slice(1, 8) : [])); countUp(nbox.querySelectorAll('.ans b')); [...nbox.querySelectorAll('.pips')].slice(0, 12).forEach((r, n) => pop([...r.children], 160 + n * 35, 15)); }
+    else if (shutting && !SHEETS.has(sh.kind)) backIn(nbox);
+    slidePills(nbox, pillsWere);
     if (same && !focused) { refocus(nbox, key); if (!nbox.contains(document.activeElement)) nbox.focus({ preventScroll: true }); }
     // Opening never puts the cursor in a field, so the keyboard stays down.
     if (!same) nbox.focus({ preventScroll: true });
@@ -1622,7 +1715,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     settle();
     const sh = ui.stack.pop(); ui.confirm = null;
     keepEves([sh]);
-    renderSheet();
+    shut([sh]);
     if ((st().sheet || 0) > ui.stack.length) history.back();
     if (!ui.stack.length && sh.from) refocus(app, sh.from);
   }
@@ -1728,9 +1821,9 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     close() { closeSheet(); },
     group() { openSheet({ kind: 'group' }); },
     // The week shown on home: this one or later, never before.
-    wk(d) { const w = L.addDays(ui.week, 7 * +d.dir), n = L.weeksApart(L.weekKey(new Date()), w); if (n < 0 || n > AHEAD) return; ui.week = w; ui.sel = -1; render(); },
+    wk(d) { const w = L.addDays(ui.week, 7 * +d.dir), n = L.weeksApart(L.weekKey(new Date()), w); if (n < 0 || n > AHEAD) return; ui.week = w; ui.sel = -1; weekWay = +d.dir; render(); },
     // Who's free on an evening: tapped again, put away.
-    sel(d) { ui.sel = ui.sel === +d.d ? -1 : +d.d; render(); },
+    sel(d) { ui.sel = ui.sel === +d.d ? -1 : +d.d; chipsWanted = ui.sel >= 0; render(); },
     allplans() { ui.allPlans = true; render(); },
     // Your evening: free, not free, or no answer again.
     eve(d) {
