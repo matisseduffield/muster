@@ -238,7 +238,7 @@ a { color: inherit; }
 .wk-pill .arr.off { background: none; color: var(--line); }
 .wk-pill .lbl { min-width: 112px; padding: 0 4px; text-align: center; font-size: 1.125rem; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
 .best { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 8px 0 12px; }
-.best b { max-width: 100%; font-size: 3.375rem; font-weight: 600; line-height: 1; letter-spacing: -.03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.best b { max-width: 100%; font-size: 3.375rem; font-weight: 600; line-height: 1; padding-bottom: .2em; margin-bottom: -.2em; letter-spacing: -.03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .best b.words { font-size: 2.5rem; line-height: 1.1; letter-spacing: -.025em; }
 .best span { font-size: 1.1875rem; font-weight: 600; color: var(--free); }
 .best span.quiet { font-weight: 500; color: var(--muted); }
@@ -796,7 +796,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     const g = G;
     busy = true;
     clearTimeout(again);
-    let ok = false;
+    let ok = false, timer = 0;
     try {
       const sending = g.queue.slice(0, SLICE);
       // A copy kept by the page before evenings existed has none: it is fetched whole, never "unchanged".
@@ -807,11 +807,12 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       const tag = etag ? { 'If-None-Match': etag } : {};
       // A request that hangs (a weak signal) is given up, as the push address's are,
       // so the group shows Offline and tries again rather than waiting on it.
-      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), TELL_WAIT);
+      const stop = new AbortController();
+      timer = setTimeout(() => stop.abort(), TELL_WAIT);
       const res = await (sending.length
         ? fetch(`${API}/api/g/${g.id}/ops`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: sending }), signal: stop.signal })
-        : fetch(`${API}/api/g/${g.id}`, { cache: 'no-store', headers: tag, signal: stop.signal })).finally(() => clearTimeout(timer));
-      if (leaving.has(g.id)) { busy = false; return; }
+        : fetch(`${API}/api/g/${g.id}`, { cache: 'no-store', headers: tag, signal: stop.signal }));
+      if (leaving.has(g.id)) { clearTimeout(timer); busy = false; return; }
       if (res.status === 304) {
         ok = true;
       } else if (res.ok) {
@@ -841,6 +842,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     } catch (e) {
       g.failed = true;
     }
+    clearTimeout(timer);
     busy = false;
     if (g !== G) return sync();
     owe();
@@ -940,11 +942,18 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     finish(ask);
   }
   // The agreement, the first time a group is started or joined on this phone; then on to what was asked.
-  let agreeNext = null, afterAgree = null;
+  let agreeNext = null, afterBack = null;
   function agreeFirst(then) {
     if (ls.get('muster.agreed', false)) return then();
     agreeNext = then;
     openSheet({ kind: 'agree' });
+  }
+  // On to f from a sheet or page that is done with, first stepping back over its place in the
+  // phone's history, so Back never returns to it (or to a group just left).
+  function leadOn(f) {
+    const n = st().sheet || 0;
+    if (!n) return f();
+    afterBack = f; history.go(-n);
   }
   // A flow is over: back to where it began, which becomes the group, with its evenings asked for.
   let finishing = null;
@@ -962,8 +971,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   }
   window.addEventListener('popstate', () => {
     if (finishing) { history.replaceState(null, '', '/g/' + finishing.id); return onFinish(); }
-    // Agreed: the agreement's sheet has gone, and on to what was asked.
-    if (afterAgree) { const f = afterAgree; afterAgree = null; ui.stack.length = Math.min(ui.stack.length, st().sheet || 0); renderSheet(); return f(); }
+    // A sheet that led on (agreed, say) has gone: on to what comes next.
+    if (afterBack) { const f = afterBack; afterBack = null; ui.stack.length = Math.min(ui.stack.length, st().sheet || 0); renderSheet(); return f(); }
     // Back from the question about notifications is Not now: on to the group,
     // never back to the code or the name.
     if (onAsk) { const a = onAsk; onAsk = null; return finish(a.ask); }
@@ -1255,13 +1264,15 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
   }
   if (vv) vv.addEventListener('resize', () => lift(true));
 
-  // The code for a group just started: asked for once the server has the group.
+  // The code for a group just started: asked for once the server has the group. One that
+  // doesn't come is asked for again at the next look at the group, never straight away.
+  const ASK_AGAIN = 10000;
   function wantCode(g) {
-    if (!g || g.invite || g.asking || !g.state || !g.state.group.version) return;
+    if (!g || g.invite || g.asking || !g.state || !g.state.group.version || Date.now() < (g.askAgain || 0)) return;
     g.asking = true;
     fetch(`${API}/api/g/${g.id}/code`, { method: 'POST' }).then(res => res.ok ? res.json() : null).catch(() => null).then(got => {
       g.asking = false;
-      if (got && got.code) g.invite = got.code; else g.codeFail = true;
+      if (got && got.code) g.invite = got.code; else { g.codeFail = true; g.askAgain = Date.now() + ASK_AGAIN; }
       if (g === G) { render(); renderSheet(true); }
     });
   }
@@ -1938,7 +1949,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       ls.set('muster.agreed', true);
       const then = agreeNext; agreeNext = null;
       ui.stack.pop(); renderSheet();
-      if ((st().sheet || 0) > ui.stack.length) { afterAgree = then || (() => {}); history.back(); } else if (then) then();
+      if ((st().sheet || 0) > ui.stack.length) { afterBack = then || (() => {}); history.back(); } else if (then) then();
     },
     remind(d) {
       if (d.v === 'on') { if (!remindOn()) { wanted.add('remind'); tell({ type: blocked ? 'openSettings' : 'askNotifications' }); } return; }
@@ -1980,7 +1991,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         g.left = true; g.queue = [];
         if (here) { here.left = true; here.queue = []; }
         forget(g.id);
-        if (here) go('/', true); else if (!G) render();
+        if (here) leadOn(() => go('/', true)); else if (!G) render();
       });
     },
     wipe() {
@@ -1993,12 +2004,12 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
         buzz('tap');
         g.left = true; g.queue = [];
         forget(g.id);
-        if (g === G) go('/', true);
+        if (g === G) leadOn(() => go('/', true));
       });
     },
     // I'm already in this group: which one.
     claim() { agreeFirst(() => openSheet({ kind: 'claim' })); },
-    pick(d) { G.me = d.id; remember(G); ui.stack = []; buzz('ok'); joined(false); },
+    pick(d) { G.me = d.id; remember(G); buzz('ok'); leadOn(() => joined(false)); },
   };
 
   const forms = {
@@ -2056,7 +2067,7 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
       if (twin && ui.dup !== mine.toLowerCase()) { ui.dup = mine.toLowerCase(); ui.dupName = twin.name; return render(); }
       const g = G;
       agreeFirst(() => {
-        if (g !== G || G.me) return;
+        if (g !== G || (G.me && L.member(G.state, G.me))) return;
         G.me = rid();
         push({ t: 'member', id: G.me, name: mine });
         remember(G);
@@ -2078,6 +2089,8 @@ if ('serviceWorker' in navigator && !window.musterApp) navigator.serviceWorker.r
     },
     plan() {
       const sh = top(), text = clean(sh.text, 80);
+      // Deleted on another phone while it was being edited: it goes from here too.
+      if (sh.id && !planOf(sh.id)) return renderSheet();
       if (!text) { const el = sheetRoot.querySelector('input[name=text]'); if (el) el.focus(); return; }
       const day = L.addDays(sh.w, sh.d), op = { t: 'plan', id: sh.id || rid(), by: sh.id ? (planOf(sh.id).by || G.me) : G.me, text, day, mins: sh.mins, place: clean(sh.place, 80), note: clean(sh.note, 140) };
       if (!L.member(G.state, op.by)) op.by = G.me;
