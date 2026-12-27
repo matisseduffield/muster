@@ -111,16 +111,8 @@ jobs:
           mkdir pub/web && cp -r web/index.html web/lib.js web/oops.js web/sw.js web/manifest.json web/fonts web/icons pub/web/
           sed -i "s/__VERSION__/$VERSION_NAME/" pub/web/index.html
           cd pub
-          {
-            echo "# Muster"
-            echo
-            echo "The web version of Muster, served to browsers by https://muster.teloone.au"
-            echo
-            echo "Get the app from the stores (installs and updates come only from there):"
-            echo
-            echo "- iPhone: https://apps.apple.com/app/id6833402685"
-            echo "- Android: https://play.google.com/store/apps/details?id=com.matisseduffield.muster"
-          } > README.md
+          cp ../docs/releases.md README.md
+          cp ../docs/banner.webp .
 
           # One orphan commit, force-pushed: this also takes away the old APKs
           # and latest.json, so no installed copy can update itself from here.
